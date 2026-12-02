@@ -14,6 +14,7 @@ import build.jenesis.PathPlacement;
 import build.jenesis.Repository;
 import build.jenesis.Resolver;
 import build.jenesis.SequencedProperties;
+import build.jenesis.step.Dependencies;
 import build.jenesis.step.Javac;
 import build.jenesis.step.ProcessHandler;
 
@@ -25,8 +26,11 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
             SCAN_FILE = "scan.properties",
             EXTENSIONS = "extensions",
             LANGUAGES = "languages";
-    public static final String KOTLIN = "kotlin", SCALA = "scala", GROOVY = "groovy";
-    private static final Map<String, String> EXTENSIONS_OF = Map.of(KOTLIN, ".kt", SCALA, ".scala", GROOVY, ".groovy");
+    public static final String KOTLIN = "kotlin", SCALA = "scala", GROOVY = "groovy", CLOJURE = "clojure";
+    private static final Map<String, String> EXTENSIONS_OF = Map.of(KOTLIN, ".kt",
+            SCALA, ".scala",
+            GROOVY, ".groovy",
+            CLOJURE, ".clj");
 
     private final PathPlacement pathPlacement;
     private final boolean includeResources;
@@ -40,6 +44,8 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
     private final boolean scala;
     private final ExternalModule groovyModule;
     private final boolean groovy;
+    private final ExternalModule clojureModule;
+    private final boolean clojure;
 
     public InferredCompilerChainModule(Map<String, Repository> repositories, Map<String, Resolver> resolvers) {
         this(PathPlacement.INFERRED,
@@ -53,6 +59,8 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 ExternalModule.official(Environment.NONE, SCALA, null, repositories, resolvers),
                 true,
                 ExternalModule.official(Environment.NONE, GROOVY, null, repositories, resolvers),
+                true,
+                ExternalModule.official(Environment.NONE, CLOJURE, null, repositories, resolvers),
                 true);
     }
 
@@ -70,7 +78,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 ExternalModule.official(environment, SCALA, null, repositories, resolvers),
                 environment.flag("language.scala", true, Setting.PROJECT),
                 ExternalModule.official(environment, GROOVY, null, repositories, resolvers),
-                environment.flag("language.groovy", true, Setting.PROJECT));
+                environment.flag("language.groovy", true, Setting.PROJECT),
+                ExternalModule.official(environment, CLOJURE, null, repositories, resolvers),
+                environment.flag("language.clojure", true, Setting.PROJECT));
     }
 
     private InferredCompilerChainModule(PathPlacement pathPlacement,
@@ -84,7 +94,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                                         ExternalModule scalaModule,
                                         boolean scala,
                                         ExternalModule groovyModule,
-                                        boolean groovy) {
+                                        boolean groovy,
+                                        ExternalModule clojureModule,
+                                        boolean clojure) {
         this.pathPlacement = pathPlacement;
         this.includeResources = includeResources;
         this.javacStep = javacStep;
@@ -97,6 +109,8 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
         this.scala = scala;
         this.groovyModule = groovyModule;
         this.groovy = groovy;
+        this.clojureModule = clojureModule;
+        this.clojure = clojure;
     }
 
     public InferredCompilerChainModule pathPlacement(PathPlacement pathPlacement) {
@@ -111,7 +125,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule includeResources(boolean includeResources) {
@@ -126,7 +142,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule javac(Function<Javac, BuildStep> javac) {
@@ -141,7 +159,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule custom(SequencedMap<String, BuildExecutorModule> custom) {
@@ -156,7 +176,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule languages(SequencedMap<String, ? extends BuildExecutorModule> languages) {
@@ -171,7 +193,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule kotlin(boolean kotlin) {
@@ -186,7 +210,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule scala(boolean scala) {
@@ -201,7 +227,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule groovy(boolean groovy) {
@@ -216,7 +244,26 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 scalaModule,
                 scala,
                 groovyModule,
-                groovy);
+                groovy,
+                clojureModule,
+                clojure);
+    }
+
+    public InferredCompilerChainModule clojure(boolean clojure) {
+        return new InferredCompilerChainModule(pathPlacement,
+                includeResources,
+                javacStep,
+                javac,
+                custom,
+                languages,
+                kotlinModule,
+                kotlin,
+                scalaModule,
+                scala,
+                groovyModule,
+                groovy,
+                clojureModule,
+                clojure);
     }
 
     public InferredCompilerChainModule custom(String name, BuildExecutorModule module) {
@@ -249,6 +296,9 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
         }
         if (groovy) {
             configured.put(GROOVY, groovyModule);
+        }
+        if (clojure) {
+            configured.put(CLOJURE, clojureModule);
         }
         configured.forEach((name, module) -> {
             prepared.put(name, module);
@@ -428,7 +478,7 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                                                       BuildStepContext context,
                                                       SequencedMap<String, BuildStepArgument> arguments)
                 throws IOException {
-            SequencedProperties resolved = new SequencedProperties();
+            SequencedProperties resolved = new SequencedProperties(), poms = new SequencedProperties();
             int index = 0;
             for (BuildStepArgument argument : arguments.values()) {
                 Path file = argument.folder().resolve(BuildStep.DEPENDENCIES);
@@ -438,22 +488,43 @@ public class InferredCompilerChainModule implements BuildExecutorModule {
                 String folder = Integer.toString(index++);
                 SequencedProperties dependencies = SequencedProperties.ofFiles(file);
                 for (String key : dependencies.stringPropertyNames()) {
-                    String value = dependencies.getProperty(key);
-                    int space = value.indexOf(' ');
-                    String location = space < 0 ? value : value.substring(0, space);
-                    Path jar = argument.folder().resolve(location).normalize();
-                    if (key.chars().filter(character -> character == '/').count() < 2 || !Files.isRegularFile(jar)) {
-                        continue;
+                    if (key.chars().filter(character -> character == '/').count() >= 2) {
+                        link(argument, context, folder, key, dependencies.getProperty(key), resolved);
                     }
-                    String linked = folder + "/" + argument.folder().relativize(jar).toString().replace('\\', '/');
-                    Path target = context.next().resolve(linked);
-                    Files.createDirectories(target.getParent());
-                    BuildStep.linkOrCopy(target, jar);
-                    resolved.setProperty(key, space < 0 ? linked : linked + value.substring(space));
+                }
+                Path pomFile = argument.folder().resolve(Dependencies.POMS);
+                if (Files.isRegularFile(pomFile)) {
+                    SequencedProperties read = SequencedProperties.ofFiles(pomFile);
+                    for (String key : read.stringPropertyNames()) {
+                        link(argument, context, folder, key, read.getProperty(key), poms);
+                    }
                 }
             }
             resolved.store(context.next().resolve(BuildStep.DEPENDENCIES));
+            if (!poms.isEmpty()) {
+                poms.store(context.next().resolve(Dependencies.POMS));
+            }
             return CompletableFuture.completedStage(new BuildStepResult(true));
+        }
+
+        private void link(BuildStepArgument argument,
+                          BuildStepContext context,
+                          String folder,
+                          String key,
+                          String value,
+                          SequencedProperties index) throws IOException {
+            int space = value.indexOf(' ');
+            Path file = argument.folder().resolve(space < 0 ? value : value.substring(0, space)).normalize();
+            if (!Files.isRegularFile(file)) {
+                return;
+            }
+            String linked = folder + "/" + argument.folder().relativize(file).toString().replace('\\', '/');
+            Path target = context.next().resolve(linked);
+            if (!Files.exists(target)) {
+                Files.createDirectories(target.getParent());
+                BuildStep.linkOrCopy(target, file);
+            }
+            index.setProperty(key, space < 0 ? linked : linked + value.substring(space));
         }
     }
 

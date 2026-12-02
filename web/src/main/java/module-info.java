@@ -5,9 +5,9 @@
  * @jenesis.bom pin-affogato.properties
  * @jenesis.bom palantir:tool/pin-affogato.properties
  * @jenesis.alias org.teavm.jso org.teavm/teavm-jso
- * @jenesis.pin palantir/module/build.jenesis 0.18.0 SHA-256/35a94fc0761110ebcd2fa51b2226a3e7e0a942b14cd69d67cc584bf5f3519f70
+ * @jenesis.pin palantir/module/build.jenesis 0.18.2 SHA-256/18494e5406c1a6da0718318cc4037b98ba2c28ce1b1b250580e1b33afd6db7a9
  * @jenesis.pin palantir/module/build.jenesis.plugin.palantir 0.2.0 SHA-256/f898acd9e03d753cdcdc7e41e0eeb9f21915496e99eb0317aaf443c8df49b73e
- * @jenesis.pin plugin.teavm/module/build.jenesis 0.18.0 SHA-256/35a94fc0761110ebcd2fa51b2226a3e7e0a942b14cd69d67cc584bf5f3519f70
+ * @jenesis.pin plugin.teavm/module/build.jenesis 0.18.2 SHA-256/18494e5406c1a6da0718318cc4037b98ba2c28ce1b1b250580e1b33afd6db7a9
  * @jenesis.pin plugin.teavm:tool/maven/com.carrotsearch/hppc 0.10.0 SHA-256/edc83b336476a2b06f7c17d09b17e98bb07678daf968c9825cc14275bdf20a26
  * @jenesis.pin plugin.teavm:tool/maven/com.carrotsearch/hppc/pom 0.10.0 SHA-256/1c552a8b1da3dba52e10c240cc33bb1ab768e362d860a3ce280386fdb849f60e
  * @jenesis.pin plugin.teavm:tool/maven/com.jcraft/jzlib 1.1.3 SHA-256/89b1360f407381bf61fde411019d8cbd009ebb10cff715f3669017a031027560

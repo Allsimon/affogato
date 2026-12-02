@@ -9,7 +9,7 @@
  * @jenesis.bom palantir:tool/pin-affogato.properties
  * @jenesis.main org.affogato.cli.Main
  * @jenesis.plugin maven/info.picocli/picocli-codegen
- * @jenesis.pin palantir/module/build.jenesis 0.18.0 SHA-256/35a94fc0761110ebcd2fa51b2226a3e7e0a942b14cd69d67cc584bf5f3519f70
+ * @jenesis.pin palantir/module/build.jenesis 0.18.2 SHA-256/18494e5406c1a6da0718318cc4037b98ba2c28ce1b1b250580e1b33afd6db7a9
  * @jenesis.pin palantir/module/build.jenesis.plugin.palantir 0.2.0 SHA-256/f898acd9e03d753cdcdc7e41e0eeb9f21915496e99eb0317aaf443c8df49b73e
  * @jenesis.pin plugin/maven/info.picocli/picocli 4.7.7 SHA-256/f86e30fffd10d2b13b8caa8d4b237a7ee61f2ffccf5b1941de718b765d235bf8
  * @jenesis.pin plugin/maven/info.picocli/picocli-codegen 4.7.7 SHA-256/6dae68232ce1d152b8e474d5bd1888d100bc8cea2ab9307a4e5aa04e1357d261
