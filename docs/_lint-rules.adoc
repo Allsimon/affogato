@@ -1730,6 +1730,23 @@ link:playground/index.html?rule=missing-structured-attrs[Try it in the playgroun
   component = buildHomeAssistantComponent {
     inherit pname version;
   };
+
+  # After the comment that ends the line of `version`.
+  commented = stdenv.mkDerivation {
+    pname = "commented";
+    version = "1.0"; # pinned
+
+    src = ./.;
+  };
+
+  # Above the comment of the first binding.
+  braced = stdenv.mkDerivation { # no name
+    # The sources.
+    src = ./.;
+  };
+
+  inline = stdenv.mkDerivation { pname = "inline"; };
+  empty = stdenv.mkDerivation { };
 }
 ----
 
@@ -1788,6 +1805,27 @@ link:playground/index.html?rule=missing-structured-attrs[Try it in the playgroun
   component = buildHomeAssistantComponent {
     inherit pname version;
   };
+
+  # After the comment that ends the line of `version`.
+  commented = stdenv.mkDerivation {
+    pname = "commented";
+    version = "1.0"; # pinned
+
+    __structuredAttrs = true;
+
+    src = ./.;
+  };
+
+  # Above the comment of the first binding.
+  braced = stdenv.mkDerivation { # no name
+    __structuredAttrs = true;
+
+    # The sources.
+    src = ./.;
+  };
+
+  inline = stdenv.mkDerivation { pname = "inline"; __structuredAttrs = true; };
+  empty = stdenv.mkDerivation { __structuredAttrs = true; };
 }
 ----
 
@@ -1797,6 +1835,10 @@ link:playground/index.html?rule=missing-structured-attrs[Try it in the playgroun
 missing-structured-attrs.nix:10:11: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
 missing-structured-attrs.nix:17:11: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
 missing-structured-attrs.nix:22:8: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:50:15: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:58:12: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:63:12: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:64:11: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
 ----
 
 [[lint-missing-strict-deps]]

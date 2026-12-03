@@ -209,14 +209,16 @@ final class Packaging {
 
     /**
      * Inserts {@code line} after the leading bindings that name the package, set apart by a blank line, or right
-     * under the flags that follow them; else at the top of the set. It takes the indentation of the bindings.
+     * under the flags that follow them; else at the top of the set. It takes the indentation of the bindings, or goes
+     * on their line when they do not start one.
      */
     private static List<Edit> flagFix(String src, AttrSet set, String line) {
-        if (set.binds().isEmpty()) return List.of();
+        int open = set.open().end();
+        if (set.binds().isEmpty()) return List.of(new Edit(open, open, " " + line));
         Binding first = set.binds().getFirst();
         int lineStart = src.lastIndexOf('\n', Nodes.start(first) - 1) + 1;
         String indent = src.substring(lineStart, Nodes.start(first));
-        if (!indent.isBlank()) return List.of();
+        boolean lines = indent.isBlank();
         Binding after = null;
         boolean flags = false;
         for (Binding b : set.binds()) {
@@ -228,14 +230,17 @@ final class Packaging {
             after = b;
         }
         if (after == null) {
-            // Right after the brace, so that a comment on the first binding stays with it.
-            int end = src.indexOf('\n', set.open().end());
-            if (end < 0 || !src.substring(set.open().end(), end).isBlank()) return List.of();
-            return List.of(new Edit(end + 1, end + 1, indent + line + "\n\n"));
+            if (!lines) return List.of(new Edit(Nodes.start(first), Nodes.start(first), line + " "));
+            // Above the comment lines of the first binding, which stay with it.
+            int at = src.lastIndexOf('\n', Text.leadingComments(src, Nodes.start(first)) - 1) + 1;
+            return List.of(new Edit(at, at, indent + line + "\n\n"));
         }
         int end = Nodes.end(after);
-        if (end < src.length() && src.charAt(end) != '\n') return List.of();
-        return List.of(new Edit(end, end, (flags ? "\n" : "\n\n") + indent + line));
+        int eol = Text.trailingComment(src, end);
+        if (lines && eol < src.length() && src.charAt(eol) == '\n') {
+            return List.of(new Edit(eol, eol, (flags ? "\n" : "\n\n") + indent + line));
+        }
+        return List.of(new Edit(end, end, " " + line));
     }
 
     /**

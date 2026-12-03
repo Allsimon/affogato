@@ -1,3 +1,7 @@
 missing-structured-attrs.nix:10:11: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
 missing-structured-attrs.nix:17:11: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
 missing-structured-attrs.nix:22:8: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:50:15: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:58:12: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:63:12: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
+missing-structured-attrs.nix:64:11: hint[missing-structured-attrs]: set '__structuredAttrs = true;' [fix]
