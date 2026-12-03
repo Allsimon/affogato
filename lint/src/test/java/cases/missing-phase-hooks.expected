@@ -2,4 +2,6 @@ missing-phase-hooks.nix:6:3: warning[missing-phase-hooks]: 'installPhase' does n
 missing-phase-hooks.nix:12:3: warning[missing-phase-hooks]: 'buildPhase' does not run 'runHook postBuild' [fix]
 missing-phase-hooks.nix:24:3: warning[missing-phase-hooks]: 'configurePhase' does not run 'runHook preConfigure' and 'runHook postConfigure' [fix]
 missing-phase-hooks.nix:25:3: warning[missing-phase-hooks]: 'fixupPhase' does not run 'runHook preFixup' and 'runHook postFixup' [fix]
-missing-phase-hooks.nix:28:3: warning[missing-phase-hooks]: 'distPhase' does not run 'runHook preDist' and 'runHook postDist'
+missing-phase-hooks.nix:28:3: warning[missing-phase-hooks]: 'unpackPhase' does not run 'runHook preUnpack' and 'runHook postUnpack' [fix]
+missing-phase-hooks.nix:33:3: warning[missing-phase-hooks]: 'installCheckPhase' does not run 'runHook preInstallCheck' and 'runHook postInstallCheck' [fix]
+missing-phase-hooks.nix:38:3: warning[missing-phase-hooks]: 'distPhase' does not run 'runHook preDist' and 'runHook postDist'

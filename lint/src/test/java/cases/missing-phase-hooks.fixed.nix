@@ -42,6 +42,26 @@ stdenv.mkDerivation {
     runHook postFixup
   '';
 
+  # The closing quotes go to a line of their own.
+  unpackPhase = ''
+    runHook preUnpack
+
+    tar xf $src
+    chmod -R u+w .
+
+    runHook postUnpack
+  '';
+
+  # So does the text after the opening quotes.
+  installCheckPhase = ''
+    runHook preInstallCheck
+
+    $out/bin/example --version
+    $out/bin/example --help
+
+    runHook postInstallCheck
+  '';
+
   # Not fixed: an escape means something else in an indented string.
   distPhase = "printf 'done\\n'";
 }

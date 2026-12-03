@@ -690,9 +690,7 @@ final class Packaging {
                 Nodes.start(name),
                 Nodes.end(name),
                 "'" + Scope.name(name) + "' does not run " + missing,
-                body.indexOf('\n') < 0
-                        ? rewrite(src, Nodes.start(name), str, body, pre, post)
-                        : fix(str, body, hasPre ? null : pre, hasPost ? null : post)));
+                fix(src, Nodes.start(name), str, body, hasPre ? null : pre, hasPost ? null : post)));
     }
 
     private static boolean isFakeSri(String s) {
@@ -718,43 +716,54 @@ final class Packaging {
     }
 
     /**
-     * Adds the calls on lines of their own, set apart by a blank line, at the indentation of the first line. Only an
-     * indented string that starts and ends with a line break has room for them.
+     * Adds the calls on lines of their own, set apart by a blank line, at the indentation of the lines after the
+     * first. The quotes go to lines of their own, a plain string becoming an indented one; the other lines are kept.
      */
-    private static List<Edit> fix(Str str, String body, String pre, String post) {
-        // The lexer keeps the line break after the opening '' in its token, as Nix's does.
-        int last = body.lastIndexOf('\n');
-        if (str.open().type() != TokenType.IND_STR_OPEN
-                || !str.open().text().endsWith("\n")
-                || last < 0
-                || !body.substring(last + 1).isBlank()
-                || body.isBlank()) return List.of();
-        String line = firstNonBlankLine(body);
-        String indent = line.substring(0, line.length() - line.stripLeading().length());
+    private static List<Edit> fix(String src, int attr, Str str, String body, String pre, String post) {
+        boolean plain = str.open().type() != TokenType.IND_STR_OPEN;
+        // A plain string's escapes and '' do not carry over to an indented one.
+        if (body.isBlank() || plain && (body.indexOf('\\') >= 0 || body.contains("''"))) return List.of();
+        String outer = lineIndent(src, attr);
+        // The lexer keeps a blank first line and its line break in the opening '' token, as Nix drops them.
+        boolean opened = !plain && str.open().text().endsWith("\n");
         int base = str.open().end();
+        int first = body.indexOf('\n');
+        String rest = opened ? body : first < 0 ? "" : body.substring(first + 1);
+        String indent = rest.isBlank() ? outer + "  " : leading(firstNonBlankLine(rest));
+        String head = pre == null ? "" : indent + pre + "\n\n";
+        String tail = post == null ? "" : "\n" + indent + post + "\n";
         List<Edit> edits = new ArrayList<>();
-        if (pre != null) edits.add(new Edit(base, base, indent + pre + "\n\n"));
-        if (post != null) edits.add(new Edit(base + last + 1, base + last + 1, "\n" + indent + post + "\n"));
+        if (!opened) {
+            int text = base + body.length() - body.stripLeading().length();
+            edits.add(new Edit(str.open().start(), text, "''\n" + head + indent));
+        } else if (!head.isEmpty()) {
+            edits.add(new Edit(base, base, head));
+        }
+        int last = body.lastIndexOf('\n');
+        if (last >= 0 && body.substring(last + 1).isBlank()) {
+            if (!tail.isEmpty() || plain) {
+                int at = base + last + 1;
+                edits.add(new Edit(
+                        at,
+                        str.close().end(),
+                        tail + src.substring(at, str.close().start()) + "''"));
+            }
+        } else {
+            int end = base + body.stripTrailing().length();
+            edits.add(new Edit(end, str.close().end(), "\n" + tail + outer + "''"));
+        }
         return edits;
     }
 
-    /** Turns a one-line string into an indented one, with the calls added around its line. */
-    private static List<Edit> rewrite(String src, int attr, Str str, String body, String pre, String post) {
-        // A plain string's escapes and '' do not carry over to an indented one.
-        if (body.isBlank()
-                || str.open().type() != TokenType.IND_STR_OPEN && (body.indexOf('\\') >= 0 || body.contains("''")))
-            return List.of();
-        int line = src.lastIndexOf('\n', attr) + 1;
-        int i = line;
-        while (src.charAt(i) == ' ' || src.charAt(i) == '\t') i++;
-        String outer = src.substring(line, i);
-        String inner = outer + "  ";
-        String text = "''\n"
-                + inner + (runs(body, pre) ? "" : pre + "\n\n")
-                + inner + body.strip() + "\n"
-                + (runs(body, post) ? "" : "\n" + inner + post + "\n")
-                + outer + "''";
-        return List.of(new Edit(str.open().start(), str.close().end(), text));
+    /** The indentation of the line that holds {@code offset}. */
+    private static String lineIndent(String src, int offset) {
+        return leading(src.substring(src.lastIndexOf('\n', offset) + 1));
+    }
+
+    private static String leading(String s) {
+        int i = 0;
+        while (i < s.length() && (s.charAt(i) == ' ' || s.charAt(i) == '\t')) i++;
+        return s.substring(0, i);
     }
 
     private static String firstNonBlankLine(String s) {
