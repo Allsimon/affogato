@@ -41,9 +41,42 @@ import org.affogato.parser.SyntaxView;
 
 /** A language server for Nix, speaking JSON-RPC with {@code Content-Length} framing, as the protocol has it. */
 public final class Server {
-    private record Document(String text, Lines lines, SyntaxTree tree) {
+    private static final class Document {
+        private final String text;
+        private final Lines lines;
+        private final SyntaxTree tree;
+        private Set<Rule> lintedRules;
+        private List<Diagnostic> lint;
+
+        private Document(String text) {
+            this.text = text;
+            this.lines = new Lines(text);
+            this.tree = SyntaxTree.parse(text);
+        }
+
         static Document of(String text) {
-            return new Document(text, new Lines(text), SyntaxTree.parse(text));
+            return new Document(text);
+        }
+
+        String text() {
+            return text;
+        }
+
+        Lines lines() {
+            return lines;
+        }
+
+        SyntaxTree tree() {
+            return tree;
+        }
+
+        /** The linter's findings, kept until the rules change. */
+        List<Diagnostic> lint(Set<Rule> rules) {
+            if (lint == null || !rules.equals(lintedRules)) {
+                lint = Linter.lint(text, rules);
+                lintedRules = EnumSet.copyOf(rules);
+            }
+            return lint;
         }
     }
 
@@ -528,7 +561,7 @@ public final class Server {
     private Map<String, Object> diagnostics(String uri, Document document) {
         String text = document.text();
         List<Object> diagnostics = new ArrayList<>();
-        for (Diagnostic d : Linter.lint(text, rules)) {
+        for (Diagnostic d : document.lint(rules)) {
             Map<String, Object> diagnostic = new LinkedHashMap<>();
             diagnostic.put("range", document.lines().range(d.start(), d.end()));
             diagnostic.put(
@@ -1045,7 +1078,7 @@ public final class Server {
         Analysis.Rewrite quotes = analysis.attributeQuotes(start);
         if (quotes == null) quotes = analysis.stringQuotes(start);
         if (quotes != null) rewrite(actions, uri, lines, quotes);
-        for (Diagnostic d : Linter.lint(document.text(), rules)) {
+        for (Diagnostic d : document.lint(rules)) {
             if (d.end() < start || d.start() > end) continue;
             String id = d.rule().id();
             if (!d.fix().isEmpty()) {
@@ -1289,8 +1322,7 @@ public final class Server {
                 int end = lineEnd < 0 || lineEnd >= span.end() ? span.end() : lineEnd;
                 if (end > start) {
                     int line = document.lines().line(start);
-                    int column =
-                            (int) (long) (Long) document.lines().position(start).get("character");
+                    int column = document.lines().column(start);
                     data.add((long) (line - previousLine));
                     data.add((long) (line == previousLine ? column - previousStart : column));
                     data.add((long) (end - start));

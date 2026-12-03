@@ -33,7 +33,7 @@ public final class Linter {
         Node root;
         try {
             root = Parser.parseSyntax(src);
-            Parser.parse(src);
+            Parser.lower(root);
         } catch (ParseException e) {
             int at = Math.min(e.offset, src.length());
             return List.of(new Diagnostic(Rule.SYNTAX_ERROR, at, at, e.getMessage(), List.of()));

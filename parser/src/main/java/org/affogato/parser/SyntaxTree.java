@@ -56,11 +56,11 @@ public final class SyntaxTree {
     }
 
     public static SyntaxTree parse(String src) {
-        Builder builder = new Builder(src);
+        List<Lexeme> lexemes = Tokenizer.tokenize(src);
+        Builder builder = new Builder(src, lexemes);
         TreeParser.parse(builder);
-        List<Lexeme> comments = Tokenizer.tokenize(src).stream()
-                .filter(l -> l.kind() == Kind.COMMENT)
-                .toList();
+        List<Lexeme> comments = new ArrayList<>();
+        for (Lexeme l : lexemes) if (l.kind() == Kind.COMMENT) comments.add(l);
         return new SyntaxTree(src, builder.finish(), comments);
     }
 
@@ -160,11 +160,11 @@ public final class SyntaxTree {
         private final int length;
         private int index;
 
-        Builder(String src) {
+        Builder(String src, List<Lexeme> lexemes) {
             this.length = src.length();
-            this.tokens = Tokenizer.tokenize(src).stream()
-                    .filter(l -> l.kind() != Kind.WHITESPACE && l.kind() != Kind.COMMENT)
-                    .toList();
+            List<Lexeme> tokens = new ArrayList<>(lexemes.size());
+            for (Lexeme l : lexemes) if (l.kind() != Kind.WHITESPACE && l.kind() != Kind.COMMENT) tokens.add(l);
+            this.tokens = tokens;
         }
 
         @Override
