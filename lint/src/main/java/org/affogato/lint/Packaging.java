@@ -690,7 +690,9 @@ final class Packaging {
                 Nodes.start(name),
                 Nodes.end(name),
                 "'" + Scope.name(name) + "' does not run " + missing,
-                fix(str, body, hasPre ? null : pre, hasPost ? null : post)));
+                body.indexOf('\n') < 0
+                        ? rewrite(src, Nodes.start(name), str, body, pre, post)
+                        : fix(str, body, hasPre ? null : pre, hasPost ? null : post)));
     }
 
     private static boolean isFakeSri(String s) {
@@ -734,6 +736,25 @@ final class Packaging {
         if (pre != null) edits.add(new Edit(base, base, indent + pre + "\n\n"));
         if (post != null) edits.add(new Edit(base + last + 1, base + last + 1, "\n" + indent + post + "\n"));
         return edits;
+    }
+
+    /** Turns a one-line string into an indented one, with the calls added around its line. */
+    private static List<Edit> rewrite(String src, int attr, Str str, String body, String pre, String post) {
+        // A plain string's escapes and '' do not carry over to an indented one.
+        if (body.isBlank()
+                || str.open().type() != TokenType.IND_STR_OPEN && (body.indexOf('\\') >= 0 || body.contains("''")))
+            return List.of();
+        int line = src.lastIndexOf('\n', attr) + 1;
+        int i = line;
+        while (src.charAt(i) == ' ' || src.charAt(i) == '\t') i++;
+        String outer = src.substring(line, i);
+        String inner = outer + "  ";
+        String text = "''\n"
+                + inner + (runs(body, pre) ? "" : pre + "\n\n")
+                + inner + body.strip() + "\n"
+                + (runs(body, post) ? "" : "\n" + inner + post + "\n")
+                + outer + "''";
+        return List.of(new Edit(str.open().start(), str.close().end(), text));
     }
 
     private static String firstNonBlankLine(String s) {

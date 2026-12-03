@@ -26,7 +26,22 @@ stdenv.mkDerivation {
     runHook postCheck
   '';
 
-  # Not fixed: the calls need lines of their own.
-  configurePhase = "./configure --prefix=$out";
-  fixupPhase = ''true'';
+  # A one-line string becomes an indented one.
+  configurePhase = ''
+    runHook preConfigure
+
+    ./configure --prefix=$out
+
+    runHook postConfigure
+  '';
+  fixupPhase = ''
+    runHook preFixup
+
+    true
+
+    runHook postFixup
+  '';
+
+  # Not fixed: an escape means something else in an indented string.
+  distPhase = "printf 'done\\n'";
 }
