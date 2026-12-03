@@ -13,7 +13,12 @@ public final class Bindings {
 
     /** Moves the first attribute of the binding at {@code offset} out of its path, or null when it has one only. */
     public static Rewrite expand(String src, int offset) {
-        Assign a = assignAt(src, offset);
+        return expand(src, parse(src), offset);
+    }
+
+    /** As {@link #expand(String, int)}, on {@code root}, the tree {@link Parser#parseSyntax} gave for {@code src}. */
+    public static Rewrite expand(String src, Node root, int offset) {
+        Assign a = assignAt(root, offset);
         if (a == null || a.path().size() < 2) return null;
         String text = text(src, a.path().subList(0, 1)) + " = { "
                 + text(src, a.path().subList(1, a.path().size())) + " = "
@@ -26,7 +31,12 @@ public final class Bindings {
      * one, is recursive, or holds a comment the rewrite would drop.
      */
     public static Rewrite collapse(String src, int offset) {
-        Assign a = assignAt(src, offset);
+        return collapse(src, parse(src), offset);
+    }
+
+    /** As {@link #collapse(String, int)}, on {@code root}, the tree {@link Parser#parseSyntax} gave for {@code src}. */
+    public static Rewrite collapse(String src, Node root, int offset) {
+        Assign a = assignAt(root, offset);
         if (a == null
                 || !(a.value() instanceof AttrSet set)
                 || set.rec() != null
@@ -57,13 +67,17 @@ public final class Bindings {
     }
 
     /** The innermost binding whose attribute path holds {@code offset}. */
-    private static Assign assignAt(String src, int offset) {
-        Node root;
+    /** The tree of {@code src}, or null if it does not parse. */
+    public static Node parse(String src) {
         try {
-            root = Parser.parseSyntax(src);
+            return Parser.parseSyntax(src);
         } catch (ParseException e) {
             return null;
         }
+    }
+
+    private static Assign assignAt(Node root, int offset) {
+        if (root == null) return null;
         Assign found = null;
         for (Assign a : (Iterable<Assign>) assigns(root)::iterator) {
             int start = a.path().getFirst().attr().pos().start();
