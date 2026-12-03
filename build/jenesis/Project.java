@@ -32,6 +32,7 @@ import build.jenesis.project.ProjectModuleDescriptor;
 import build.jenesis.project.ProjectPlugins;
 import build.jenesis.project.ProjectWatch;
 import build.jenesis.project.ReleaseModule;
+import build.jenesis.step.AggregateJavadoc;
 import build.jenesis.step.Bind;
 import build.jenesis.step.Bom;
 import build.jenesis.step.Dependencies;
@@ -197,6 +198,8 @@ public record Project(
             trees.put("native", new ImageStaging("native").noFolder(true));
             trees.put("docker", new ImageStaging("docker"));
             trees.put("reports", new ReportStaging());
+            trees.put("javadoc", AggregateJavadoc.ofEnvironment(project.environment(),
+                    ProcessHandler.Factory.ofEnvironment(project.environment())));
             trees.put(ProjectPlugins.PROJECT, new ProjectFiles());
             executor.addModule(STAGE, project.toolPlugins().stage(project.profiles(), trees), BUILD);
             executor.addModule(EXPORT, (export, _) -> export.addStep("maven", MavenRepositoryExport.ofEnvironment(project.environment()), BuildExecutorModule.PREVIOUS + STAGE + "/maven"), STAGE);
@@ -296,6 +299,8 @@ public record Project(
             trees.put("native", new ImageStaging("native").noFolder(true));
             trees.put("docker", new ImageStaging("docker"));
             trees.put("reports", new ReportStaging());
+            trees.put("javadoc", AggregateJavadoc.ofEnvironment(project.environment(),
+                    ProcessHandler.Factory.ofEnvironment(project.environment())));
             trees.put(ProjectPlugins.PROJECT, new ProjectFiles());
             executor.addModule(STAGE, project.toolPlugins().stage(project.profiles(), trees), BUILD);
             executor.addModule(EXPORT, (export, _) -> export.addStep("modular", JenesisModuleRepositoryExport.ofEnvironment(project.environment()), BuildExecutorModule.PREVIOUS + STAGE + "/modular"), STAGE);
@@ -400,6 +405,8 @@ public record Project(
             trees.put("native", new ImageStaging("native").noFolder(true));
             trees.put("docker", new ImageStaging("docker"));
             trees.put("reports", new ReportStaging());
+            trees.put("javadoc", AggregateJavadoc.ofEnvironment(project.environment(),
+                    ProcessHandler.Factory.ofEnvironment(project.environment())));
             trees.put(ProjectPlugins.PROJECT, new ProjectFiles());
             executor.addModule(STAGE, project.toolPlugins().stage(project.profiles(), trees), BUILD);
             executor.addModule(EXPORT, (export, _) -> {
@@ -1422,9 +1429,13 @@ public record Project(
                     module-info.java build resolves as a pom.xml does. Compare the dependency trees
                     and pin each version Gradle resolved higher - in <dependencyManagement>, or as
                     @jenesis.pin <groupId>/<artifactId> <version> for one only a POM brings in.
-                    Each class path is resolved on its own, so a version a test dependency wins in
-                    mvn dependency:tree does not reach the main classes, unless
-                    jenesis.maven.unified=true resolves them as one graph, as Maven does.
+                    A pom.xml module resolves its class paths as one graph, as Maven does, so its
+                    versions are those of mvn dependency:tree. jenesis.maven.unified=false resolves
+                    each class path on its own, so that a version a test dependency wins does not
+                    reach the main classes. Where the compile class path, which holds the provided
+                    dependencies, then settles on one version of a module and the runtime class path
+                    on another, a module path could hold either, and the build stops naming both:
+                    manage the version, or resolve the class paths as one graph again.
 
                     ## 6. Retire the old build
 
@@ -1518,6 +1529,10 @@ public record Project(
                           build resolves where a module holds one, with Groovy 4 or newer after javac, so Groovy uses Java types and Java no Groovy type:
                           gmavenplus stubs for a joint compilation have no counterpart, and Java code
                           that uses Groovy moves to a module that requires the Groovy one
+                      clojure-maven-plugin / clojure -> .clj sources in src/main/clojure, named by
+                          jenesis.maven.sources=clojure and compiled by the Clojure plugin the build
+                          resolves where a module holds one, after javac and with the
+                          org.clojure:clojure the pom.xml declares (82)
                       jaxb2-maven-plugin / a JAXB plugin -> xjc.properties, binding the schemas
                           as @schemas/xjc=<folder> (17)
                       protobuf-maven-plugin / com.google.protobuf -> protoc.properties, binding
@@ -1603,20 +1618,22 @@ public record Project(
                           deprecations of that Java release. Both run the build JDK's tool, so a
                           build on a newer JDK (jenesis.toolchain.version) finds what that JDK
                           encapsulated or scheduled for removal
-                      fmt-maven-plugin, Spotless googleJavaFormat() / the same
+                      fmt-maven-plugin (com.spotify.fmt)
                           -> googlejavaformat.properties (37), which verifies and
                           fails the build on an unformatted source; -Djenesis.format.rewrite=true
-                          rewrites. It takes style=aosp for googleJavaFormat().aosp(), javadoc=false for
-                          formatJavadoc(false), reflow=false for skipReflowingLongStrings, which a
-                          Spotless googleJavaFormat() without reflowLongStrings() needs as well, and
-                          imports=remove, imports=sort or imports=none for skipSortingImports and
+                          rewrites. It takes style=aosp for the AOSP style, javadoc=false,
+                          reflow=false for skipReflowingLongStrings, and imports=remove,
+                          imports=sort or imports=none for skipSortingImports and
                           skipRemovingUnusedImports
-                      Spotless palantirJavaFormat() / com.palantir.java-format, the same
-                          -> palantir.properties, which takes reflow and imports alike
-                      Spotless eclipse().configFile(...), formatter-maven-plugin (net.revelc)
-                          configFile -> eclipse.properties with configuration=<the profile Eclipse
-                          exports, relative to it>, or an eclipse-formatter.xml alone (37); Spotless's importOrder and the
-                          formatter plugin's import and cache settings have no counterpart
+                      com.palantir.java-format -> palantir.properties, which takes reflow and
+                          imports alike
+                      prince-of-space-cli -> princeofspace.properties, which takes wrap-style,
+                          indent-style, indent-size, line-length, closing-paren-on-new-line,
+                          trailing-commas and java-version as the CLI names them
+                      formatter-maven-plugin (net.revelc) configFile -> eclipse.properties with
+                          configuration=<the profile Eclipse exports, relative to it>, or an
+                          eclipse-formatter.xml alone (37); its import and cache settings have no
+                          counterpart
                       rewrite-maven-plugin / org.openrewrite.rewrite -> rewrite.yml in
                           build.jenesis/ (37), or an openrewrite.properties with
                           configuration=<path of rewrite.yml, relative to it>, which runs
@@ -1629,21 +1646,16 @@ public record Project(
                           openrewrite:tool <coordinate> in the module-info.java, and a module the
                           library and OpenRewrite ask two versions of -> the @jenesis.pin
                           openrewrite:tool/... line the build names
-                      Spotless ktlint() / the same -> .editorconfig in build.jenesis/ (47), or a
-                          ktlint.properties with configuration=<path of .editorconfig>
-                      Spotless ktfmt() / the same -> ktfmt.properties (47): style=google for googleStyle(),
-                          kotlinlang for kotlinlangStyle(), meta, the default, otherwise;
-                          removeUnusedImports false -> imports=sort; maxWidth and the indents have
-                          no counterpart, as ktfmt's command line takes none
-                      Spotless scalafmt() / the same -> .scalafmt.conf in build.jenesis/ (51), or
-                          a scalafmt.properties with configuration=<path of .scalafmt.conf>
-                      Spotless licenseHeader(), licenseHeaderFile() / the same,
-                          license-maven-plugin (com.mycila) check and format
+                      com.ncorti.ktfmt.gradle -> ktfmt.properties (47): style=google, kotlinlang
+                          or meta, the default; removeUnusedImports false -> imports=sort;
+                          maxWidth and the indents have no counterpart, as ktfmt's command line
+                          takes none
+                      license-maven-plugin (com.mycila) check and format
                           -> licenseheader.properties (37), text=<the header>, which every Java,
                           Kotlin, Scala and Groovy source starts with as a block comment, or as
-                          written where the text is a comment already, as Spotless's file is; the
-                          header is matched and written exactly as it stands, so Spotless's $YEAR
-                          and mycila's ${...} properties are written out, a year included; without
+                          written where the text is a comment already; the header is matched and
+                          written exactly as it stands, so mycila's ${...} properties are written
+                          out, a year included; without
                           text, the header is // SPDX-FileCopyrightText: <copyright> and
                           // SPDX-License-Identifier: <id> of the one license the project declares
                       detekt, ktlint / the same -> detekt.yml and .editorconfig in build.jenesis/
@@ -1680,6 +1692,9 @@ public record Project(
                           goal's bundle rules / jacocoTestCoverageVerification -> minimum.<counter>
                           (a covered ratio) and maximum.missed.<counter> in it,
                           which fail the build
+                      async-profiler as an -agentpath of surefire's argLine / a test task's
+                          jvmArgs -> asyncprofiler.properties, its options one per line, as
+                          event=cpu or threads, profiling the tests' JVM (41)
                       pitest-maven / info.solidsoft.pitest -> pitest.properties (42)
                       jmh-maven-plugin / me.champeau.jmh -> @jenesis.plugin and @jenesis.main (43)
                       jcstress (a shaded jar run by org.openjdk.jcstress.Main) -> jcstress-core as a
@@ -1764,6 +1779,12 @@ public record Project(
                           excludePackageNames -> -exclude=<package>[:<package>...] there, which
                           leaves those packages and their subpackages undocumented; the language
                           plugins document their sources beside it, the Kotlin plugin with Dokka
+                      maven-javadoc-plugin javadoc:aggregate / aggregate-jar
+                          -> -Djenesis.documentation.aggregate=true beside
+                          -Djenesis.project.sources=true (3): one javadoc run over the sources jars of
+                          every staged module but the test modules, as modules where each declares
+                          one, staged as target/stage/javadoc/output/javadoc/ and javadoc.jar,
+                          attached to no coordinate; it takes no process-javadoc.properties
                       maven-jar-plugin <classifier> executions, build-helper attach-artifact of a
                           prepared file -> classifiers.properties, one <classifier>=<folder>[,...]
                           line per variant: the module's jar plus each folder's files, staged
@@ -1903,8 +1924,27 @@ public record Project(
                           project.tag and project.tree, which the POM and SBOM record and a
                           plugin reads as scm.revision, scm.tag and scm.tree of the
                           metadata.properties its hook point is handed
-                      Spotless beyond formatting Java, Kotlin and Scala and a license header,
-                          as misc, markdown or kotlinGradle -> none
+                      Spotless (com.diffplug.spotless), whatever it formats -> spotless.properties
+                          alone (37), never another tool's file: one set per format block,
+                          <set>.target=<glob>[,...] for its target, <set>.steps=<step>[,...] in
+                          Spotless's order, and <set>.<step>.<option>=<value> for each option the
+                          step takes, named as Spotless names it: googleJavaFormat (version, style=AOSP,
+                          reflowLongStrings, reorderImports, formatJavadoc), palantirJavaFormat
+                          (version, style, formatJavadoc), princeOfSpace (version, wrapStyle,
+                          indentStyle, indentSize, lineLength, closingParenOnNewLine, trailingCommas,
+                          javaLanguageLevel), removeUnusedImports, importOrder (order),
+                          formatAnnotations, ktfmt (version, style=GOOGLE or KOTLINLANG, maxWidth,
+                          blockIndent, continuationIndent, removeUnusedImports), ktlint (version, and
+                          each editorConfigOverride entry or .editorconfig property as an option),
+                          scalafmt (version, which it requires, scalaMajorVersion, and each key of
+                          its .scalafmt.conf as an option), licenseHeader (header, its lines
+                          separated by \\n, and delimiter), trimTrailingWhitespace, endWithNewline,
+                          leadingTabsToSpaces and leadingSpacesToTabs (size), replaceRegex (regex,
+                          replacement), jacksonJson, jacksonYaml and flexmark (version). A set
+                          running a Java, Kotlin or Scala formatter or licenseHeader is that tool
+                          of the build, refused beside another; eclipse() and greclipse(), which
+                          resolve from Eclipse's p2 repositories, a step run by npm or a native
+                          program, and kotlinGradle -> none
                       maven-bundle-plugin, bnd / biz.aQute.bnd, an OSGi manifest -> none; a pom.xml
                           of packaging bundle builds a jar, whose headers a MANIFEST.MF among the
                           resources or a plugin at binary/transform supplies, which is handed the
@@ -2444,14 +2484,16 @@ public record Project(
                     group, where @jenesis.pin checkstyle:tool/maven/<groupId>/<artifactId> <version>
                     pins it.
 
-                    The formatters verify a module's sources and fail the build on a source they would
-                    change; -Djenesis.format.rewrite=true lets them rewrite it instead. A
-                    googlejavaformat.properties, palantir.properties or eclipse.properties switches
-                    on that Java formatter, refused beside another, a ktlint.properties
-                    ktlint, a ktfmt.properties ktfmt, a scalafmt.properties scalafmt, and a
-                    licenseheader.properties the header every source starts with; without the
-                    properties of ktlint or scalafmt, an .editorconfig or .scalafmt.conf of a
-                    configuration folder activates it. An openrewrite.properties runs every OpenRewrite
+                    The formatters verify a module's sources and resources and fail the build on a file
+                    they would change; -Djenesis.format.rewrite=true lets them rewrite it instead. A
+                    googlejavaformat.properties, palantir.properties, princeofspace.properties or
+                    eclipse.properties switches on that Java formatter, refused beside another, a
+                    ktlint.properties ktlint, a ktfmt.properties ktfmt, a scalafmt.properties scalafmt,
+                    a spotless.properties the Spotless steps each of its sets names for the files the set
+                    selects, counted as the Java, Kotlin or Scala formatter or the license header check
+                    where a set runs one, and a licenseheader.properties the header every source starts
+                    with; without the properties of ktlint or scalafmt, an .editorconfig or
+                    .scalafmt.conf of a configuration folder activates it. An openrewrite.properties runs every OpenRewrite
                     recipe of the rewrite.yml it names as configuration=, or the recipes it names as
                     recipes=<recipe>[,...], and without one a rewrite.yml of a configuration folder
                     runs its recipes, before the Java
@@ -2653,8 +2695,8 @@ public record Project(
                     The plugins of jenesis/jenesis-plugins need no line: the build resolves each by its
                     module name where its <name>.properties is found in a configuration folder -
                     checkstyle.properties, xjc.properties, jacoco.properties, asciidoctor.properties,
-                    jreleaser.properties and the like - or, for a language, where a .kt, .scala or
-                    .groovy source is. The properties name the tool's own file as
+                    jreleaser.properties and the like - or, for a language, where a .kt, .scala,
+                    .groovy or .clj source is. The properties name the tool's own file as
                     configuration=<path, relative to them>, and fail the build naming the key where
                     they leave it out; only where no properties are found does the tool's one
                     conventional file in a configuration folder - checkstyle.xml, pmd.xml, rewrite.yml,
@@ -2901,7 +2943,7 @@ public record Project(
                 case "demos" -> """
                     # Jenesis - Copy a demo
 
-                    81 demos under `demo/`, each self-contained, runnable and minimal, ordered so the
+                    82 demos under `demo/`, each self-contained, runnable and minimal, ordered so the
                     sequence doubles as a tutorial; `demo/README.md` indexes them. Find the one
                     matching the task and copy its shape rather than inventing configuration.
 
@@ -2947,7 +2989,8 @@ public record Project(
                                          45 api-compatibility (japicmp, revapi)
                       Other languages    46 kotlin, 47 kotlin-quality, 48 kotlin-plugin,
                                          49 ksp (a Kotlin symbol processor), 50 scala,
-                                         51 scala-quality, 52 groovy, 53 groovy-quality
+                                         51 scala-quality, 52 groovy, 53 groovy-quality,
+                                         82 clojure (a pom.xml module beside src/main/clojure)
                       At run time        54 agents (@jenesis.attach),
                                          55 native-access (@jenesis.native),
                                          56 native-access-layer (passed on to a layer),
@@ -4698,6 +4741,7 @@ public record Project(
                 project.sources|false|Assemble a sources jar for every staged module
                 project.documentation|false|Assemble a javadoc jar for every staged module
                 documentation.empty|false|Archive that javadoc jar holding nothing but an INTENTIONALLY_EMPTY file instead of rendering the documentation, for a repository such as Maven Central that requires the jar but not its content
+                documentation.aggregate|false|Document every staged module in one javadoc run, staged as a site and a javadoc.jar under stage/javadoc; requires jenesis.project.sources, as it reads each module's sources jar
                 project.version||Version stamped onto every produced artifact, a module version that starts with a digit; unset leaves modules unversioned and POMs at 0-SNAPSHOT, and an empty value is refused
                 project.tag||SCM tag recorded in the generated POM and SBOM; empty for none
                 project.revision||Source revision, such as a commit id, recorded in the SBOM; empty for none
@@ -4730,8 +4774,9 @@ public record Project(
                 make.home||The folder holding ~/.jenesis/jenesis.properties, derived by Make and settable in no file
                 make.ambient||Settings that the command line supplied, likewise, so that a path named there is relative to make.directory
                 make.directory||The working directory of the command line, which a relative path named there resolves against; set by the command and the tools, kept by a daemon or container they hand the build to, and settable in no file
-                make.mode|daemon|How the engine runs: source runs it from the build sources, compiled compiles them once and runs from those classes, aot runs those classes in a JVM that loads them from an ahead-of-time cache in aot.folder, trained on the first build that finds none and reused by every later one, and daemon hands the build to a reused JVM, which --stop as the only selector shuts down, every daemon of daemon.folder with it; unset, it is daemon, or compiled where process.mode names fork or aot, project.docker is set or release.publish publishes, so that a release runs in a JVM no earlier build ran in; aot applies where the engine runs compiled, as the installed CLI runs it, and in source mode caches only the tools, whose JVM is running before it could be handed a cache; aot and daemon set process.mode to the same unless it is set; the [STARTED] line and the started event of the events file name the mode the build ran in
+                make.mode|daemon|How the engine runs: source runs it from the build sources, compiled compiles them once and runs from those classes, aot runs those classes in a JVM that loads them from an ahead-of-time cache in aot.folder, trained on the first build that finds none and reused by every later one, native runs a native image of the engine, compiled with the native-image of the GraalVM running Make once per engine and what the builds it ran on that GraalVM's JVM under the tracing agent recorded, kept in aot.folder, which loads plugins from their jars as a JVM does where a build it was trained by loaded one and is compiled without loading classes at run time otherwise, and fails a build reaching what the agent never recorded until the engine changes or the native folder of aot.folder is deleted, and daemon hands the build to a reused JVM, which --stop as the only selector shuts down, every daemon of daemon.folder with it; unset, it is daemon, or compiled where process.mode names fork or aot, project.docker is set or release.publish publishes, so that a release runs in a JVM no earlier build ran in; aot applies where the engine runs compiled, as the installed CLI runs it, and in source mode caches only the tools, whose JVM is running before it could be handed a cache; aot and daemon set process.mode to the same unless it is set, and native sets it to aot; the [STARTED] line and the started event of the events file name the mode the build ran in
                 make.classes|.jenesis/classes|Where those classes land, relative to the working directory on the command line and to the project root in a file; a file a project provides names only a folder inside the project
+                make.native||The file in the native folder of aot.folder that a build loading a plugin creates, which Make names for the builds that train a native image and for an image compiled without loading classes at run time, so that a build loading a plugin in such an image fails and the next one trains an image that loads plugins; only settable on the command line
                 daemon.idle|10800|Seconds an idle daemon waits before exiting; only the command line or ~/.jenesis/jenesis.properties may set it, never a file a project provides
                 daemon.options||JVM options for the daemon process itself, whitespace separated; unset, the daemon starts with the -D, -X and -ea options of the JVM that hands it the build, and a JVM started with others gets a daemon of its own; only the command line or ~/.jenesis/jenesis.properties may set it, never a file a project provides
                 daemon.shared|true|Hand the build to a daemon any project may use that runs the same engine on the same JVM with the same options and environment, which runs in a folder of its own, so that a plugin resolving a path against the working directory rather than against a folder it is handed resolves it in that folder; false keeps daemons for this project alone, started in its root, which on Windows keeps the project's folder in use for as long as one runs; either way, after each build a daemon restores the system properties, the default locale and the default time zone, and ends once a build changed a JVM-wide default it cannot restore, as the security providers, the default TLS context, authenticator, proxy selector, cookie handler or uncaught exception handler
@@ -4750,7 +4795,7 @@ public record Project(
                 executor.events|true|Write each step's outcome of the latest build as one JSON object per line to .jenesis.events.jsonl in the target folder, replaced by every build
                 process.concurrency|(processor count)|Run at most this many tool runs at once - a compiler, a JDK tool, a forked JVM such as a test run; 0 is unbounded
                 process.factory|tool|tool|fork; fork runs a JDK tool in a process of its own
-                process.mode|fork|How the main method of a tool that a plugin starts through ProcessHandler.OfProcess.ofJavaMain() runs, and javac where a -J option forks it: fork starts a JVM for every call that process.shared does not hand to a shared JVM, so that a build without the daemon leaves no JVM running; aot starts that JVM from an ahead-of-time cache of the tool in aot.folder, which its first run trains and every later one reads, one per JVM, options and jars, with the jars linked into it; daemon runs it in one JVM that runs its compilations side by side, as it runs the calls a plugin marks shared, kept for the next call with the same jars on its class path, wherever a module resolved them, and the same options, environment and working directory, idle ones ending after ten minutes; make.mode=aot and make.mode=daemon set it to the same unless it is set
+                process.mode|fork|How the main method of a tool that a plugin starts through ProcessHandler.OfProcess.ofJavaMain() runs, and javac where a -J option forks it: fork starts a JVM for every call that process.shared does not hand to a shared JVM, so that a build without the daemon leaves no JVM running; aot starts that JVM from an ahead-of-time cache of the tool in aot.folder, which its first run trains and every later one reads, one per JVM, options and jars, with the jars linked into it; native starts it from a native image of the tool in aot.folder, one per JVM, options and the content of its jars, which the native-image beside that JVM compiles once its first run, on the JVM under the tracing agent, ended, and a run reaching what that first run never reached fails the build; daemon runs it in one JVM that runs its compilations side by side, as it runs the calls a plugin marks shared, kept for the next call with the same jars on its class path, wherever a module resolved them, and the same options, environment and working directory, idle ones ending after ten minutes; make.mode=aot and make.mode=daemon set it to the same unless it is set, and make.mode=native sets it to aot
                 process.directory||Working directory of every process the build starts, a test JVM and a warm JVM included, relative to the working directory on the command line and to the project root in a file; default: the project root
                 process.shared|true|Run the calls a plugin marks shared, a compiler above all, and javac where a -J option forks it, side by side in one JVM per JVM, options, jars and environment, ended when the build ends, under process.mode fork and aot as under daemon, which keeps it for the next build; false starts a JVM for every such call
                 process.tail|200|Lines of a failed tool's output and of its error printed with the failure, the last ones, beside how many there were and the file under supplement/ that holds all of them; 0 prints every line
@@ -4799,7 +4844,7 @@ public record Project(
                 maven.token||Authorization header value for the Maven remotes, sent as given, so it names its scheme, as Bearer <token> or Basic <credentials> (env MAVEN_REPOSITORY_TOKEN); only the command line, ~/.jenesis/jenesis.properties or the environment may name one; a token the environment provides is sent only to the remotes the environment names, a remote a project's own files named is never sent one, and neither is the built-in public repository
                 maven.embed|true|Carry the POM and a pom.properties in the jar under META-INF/maven/<groupId>/<artifactId>/, as Maven does, where the layout publishes to Maven
                 maven.sources||Folders beside src/main/java and src/test/java that a pom.xml module compiles too, comma-separated names such as kotlin,groovy, each read as src/main/<name> and src/test/<name> where it exists
-                maven.unified|false|Resolve the compile, provided, runtime and test dependencies a pom.xml module declares as one graph, as Maven does, so that a test or runtime dependency decides which version of a shared dependency the main classes compile and run with; false resolves each class path on its own, so the main classes compile and run with the versions a consumer of the published POM resolves
+                maven.unified|true|Resolve the compile, provided, runtime and test dependencies a pom.xml module declares as one graph, as Maven does, so that a test or runtime dependency decides which version of a shared dependency the main classes compile and run with; false resolves each class path on its own, so the main classes compile and run with the versions a consumer of the published POM resolves; a MavenProject built in code resolves as one graph unless unified(false) says otherwise
                 maven.segments|2|Leading dot-separated segments of a module name that form its Maven groupId, when a module is published or resolved by the coordinate convention; a shorter name becomes the groupId in full
                 module.uri||Jenesis module remotes, likewise, where a |<module> suffix asks a remote only for that module and the modules whose name it prefixes, and a maven:[<segments>:]<uri> entry reads a remote as a Maven repository by the publishing convention, taking that many leading segments of a module name as its groupId where it names a count and jenesis.maven.segments where it does not, and a mapped:<uri or @>:<list>[;<list>...] entry reads a module only from the Maven repository at that URI, or the one jenesis.maven.uri configures for @, at the <groupId>/<artifactId>[/<type>[/<classifier>]] that one of the properties lists, each a URI or an absolute path, maps it to; an empty value names no remote at all, so only discovery, the local module folder and the artifacts a build stored answer (env JENESIS_REPOSITORY_URI)
                 module.local||Local module repository (env JENESIS_REPOSITORY_LOCAL), ~/.jenesis by default, relative to the working directory on the command line, to ~/.jenesis in its files and to the project root in a project's, read before every module remote and keeping each versioned module, artifact and POM the module index served under <module>/<version>/, so that an offline build of a fresh checkout finds what a module name resolved to, and the answers of discovery under well-known/; empty keeps no local module repository, so that everything resolved and every answer of discovery is kept in jenesis.project.artifacts alone and a CI job caches the project's .jenesis folder only, while export refuses to run; only the command line or ~/.jenesis/jenesis.properties may set it, never a file a project provides
@@ -4827,7 +4872,7 @@ public record Project(
                 test.concurrency|0|Run at most this many test runs at once across the build, each a forked JVM, while every other step keeps running; 1 runs one module's tests at a time, as Maven does, and 0 leaves them bounded by process.concurrency alone
                 test.reporting|false|Write a test run's reports into the module's reports/tests folder - the legacy JUnit XML and the open-test-reporting XML - and name that folder when the run fails; without it the JUnit Platform writes none
                 stage.tests|false|Stage test modules alongside the main ones; a test module is otherwise unstaged, as stage=false leaves a module
-                tree.format|full|full|compact: what the dependencies selector prints
+                tree.format|full|full|compact|java: what the dependencies selector prints; java prints, for every module but the test modules, the options, module path, class path and main class java runs it with, as the lines of an argument file
                 tree.merge|true|One tree per module whose every node names the scopes it applies to; false prints one tree per module and scope
                 tree.internal|false|List the project's own modules among the resolved dependencies and count them in the license summary
                 tree.tests|true|Include test-variant modules in that output
@@ -4868,6 +4913,8 @@ public record Project(
                 format.openrewrite|true|OpenRewrite, activated by an openrewrite.properties naming a rewrite.yml as configuration=, whose recipes it runs, or recipes as recipes=, or, where none is found, by a rewrite.yml of a configuration folder; it runs before the Java formatter and reads the module's dependencies
                 format.googlejavaformat|true|google-java-format, activated by a googlejavaformat.properties whose lines are its options; refused beside another Java formatter
                 format.palantir|true|palantir-java-format, activated by a palantir.properties whose lines are its options; refused beside another Java formatter
+                format.spotless|true|Spotless, activated by a spotless.properties naming sets of files of a module's sources and resources and the Spotless steps each set runs; a set running a Java, Kotlin or Scala formatter or licenseHeader is refused beside that tool's own file
+                format.princeofspace|true|The Prince of Space formatter, activated by a princeofspace.properties whose lines are its options; refused beside another Java formatter
                 format.eclipse|true|The Eclipse formatter, activated by an eclipse.properties, which may name the profile Eclipse exports as configuration=, or, where none is found, by an eclipse-formatter.xml of a configuration folder; refused beside another Java formatter
                 format.ktlint|true|ktlint formatting the Kotlin sources, activated by what activates its linting; false leaves the formatting out while ktlint still lints, as where ktfmt formats them
                 format.ktfmt|true|ktfmt formatting, activated by a ktfmt.properties, which names its style and what it does to the imports; refused beside ktlint formatting the same sources
@@ -4897,6 +4944,7 @@ public record Project(
                 language.kotlin|true|Kotlin, the official plugin build.jenesis.plugin.kotlin, resolved where a module holds a .kt source; false leaves it out, and such a source then fails the build
                 language.scala|true|Scala, the official plugin build.jenesis.plugin.scala, resolved where a module holds a .scala source; false leaves it out, and such a source then fails the build
                 language.groovy|true|Groovy, the official plugin build.jenesis.plugin.groovy, resolved where a module holds a .groovy source; false leaves it out, and such a source then fails the build
+                language.clojure|true|Clojure, the official plugin build.jenesis.plugin.clojure, resolved where a module holds a .clj source, which compiles its namespaces with the Clojure the module depends on; false leaves it out, and such a source then fails the build
                 kotlin.incremental|false|Compile Kotlin incrementally through the Kotlin Build Tools API of Kotlin 2.3 or newer, resolved as org.jetbrains.kotlin:kotlin-build-tools-impl, which recompiles only what a change reaches, in a JVM of its own per compile or in one kept warm under process.mode=daemon; the -J and -D lines of process-kotlinc.properties configure that JVM
                 scala.incremental|false|Compile Scala incrementally with Zinc, resolved as org.scala-sbt:zinc_2.13 in the group scala:zinc and driving the compiler through org.scala-lang:scala3-sbt-bridge at the compiler's version, which recompiles only what a change reaches, in a JVM of its own per compile or in one kept warm under process.mode=daemon; the lines of process-scalac.properties configure that JVM
                 jarsigner.keystore||Key store jarsigner signs the produced jar with, in place of the unsigned one, relative to the working directory on the command line, to ~/.jenesis in its files and to the project root in a project's; a release machine supplies it, and a build that names any jarsigner setting without it fails rather than shipping unsigned; only the command line or ~/.jenesis/jenesis.properties may set it, never a file a project provides

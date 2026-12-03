@@ -16,13 +16,17 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
     public static final String OPENREWRITE = "openrewrite",
             GOOGLEJAVAFORMAT = "googlejavaformat",
             PALANTIR = "palantir",
+            PRINCEOFSPACE = "princeofspace",
             ECLIPSE = "eclipse",
             KTFMT = "ktfmt",
             KTLINT = "ktlint",
-            SCALAFMT = "scalafmt";
+            SCALAFMT = "scalafmt",
+            SPOTLESS = "spotless";
     private static final String LICENSE = "license",
             TEXT = "text",
             RECIPES = "recipes";
+    private static final Set<String> SPOTLESS_JAVA = Set.of("googleJavaFormat", "palantirJavaFormat", "princeOfSpace");
+    private static final Set<String> SPOTLESS_KOTLIN = Set.of("ktfmt", "ktlint");
 
     private final SequencedSet<Path> configuration;
     private final boolean verify;
@@ -34,6 +38,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
     private final boolean googlejavaformat;
     private final ExternalModule palantirJavaFormatModule;
     private final boolean palantir;
+    private final ExternalModule princeOfSpaceModule;
+    private final boolean princeofspace;
     private final ExternalModule eclipseJavaFormatModule;
     private final boolean eclipse;
     private final ExternalModule ktfmtModule;
@@ -42,6 +48,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
     private final boolean ktlint;
     private final ExternalModule scalafmtModule;
     private final boolean scalafmt;
+    private final ExternalModule spotlessModule;
+    private final boolean spotless;
     private final SequencedSet<String> dependencies;
     private final SequencedMap<String, BuildExecutorModule> custom;
 
@@ -58,6 +66,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 true,
                 ExternalModule.official(Environment.NONE, "palantir", null, repositories, resolvers),
                 true,
+                ExternalModule.official(Environment.NONE, "princeofspace", null, repositories, resolvers),
+                true,
                 ExternalModule.official(Environment.NONE, "eclipse", null, repositories, resolvers),
                 true,
                 ExternalModule.official(Environment.NONE, "ktfmt", null, repositories, resolvers),
@@ -65,6 +75,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ExternalModule.official(Environment.NONE, "ktlint", "format", repositories, resolvers),
                 true,
                 ExternalModule.official(Environment.NONE, "scalafmt", "format", repositories, resolvers),
+                true,
+                ExternalModule.official(Environment.NONE, "spotless", null, repositories, resolvers),
                 true,
                 Collections.emptyNavigableSet(),
                 Collections.emptyNavigableMap());
@@ -84,6 +96,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 environment.flag("format.googlejavaformat", true, Setting.PROJECT),
                 ExternalModule.official(environment, "palantir", null, repositories, resolvers),
                 environment.flag("format.palantir", true, Setting.PROJECT),
+                ExternalModule.official(environment, "princeofspace", null, repositories, resolvers),
+                environment.flag("format.princeofspace", true, Setting.PROJECT),
                 ExternalModule.official(environment, "eclipse", null, repositories, resolvers),
                 environment.flag("format.eclipse", true, Setting.PROJECT),
                 ExternalModule.official(environment, "ktfmt", null, repositories, resolvers),
@@ -92,6 +106,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 environment.flag("format.ktlint", true, Setting.PROJECT),
                 ExternalModule.official(environment, "scalafmt", "format", repositories, resolvers),
                 environment.flag("format.scalafmt", true, Setting.PROJECT),
+                ExternalModule.official(environment, "spotless", null, repositories, resolvers),
+                environment.flag("format.spotless", true, Setting.PROJECT),
                 Collections.emptyNavigableSet(),
                 Collections.emptyNavigableMap());
         Boolean rewrite = environment.flagOrNull("format.rewrite", Setting.PROJECT);
@@ -115,6 +131,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                                            boolean googlejavaformat,
                                            ExternalModule palantirJavaFormatModule,
                                            boolean palantir,
+                                           ExternalModule princeOfSpaceModule,
+                                           boolean princeofspace,
                                            ExternalModule eclipseJavaFormatModule,
                                            boolean eclipse,
                                            ExternalModule ktfmtModule,
@@ -123,6 +141,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                                            boolean ktlint,
                                            ExternalModule scalafmtModule,
                                            boolean scalafmt,
+                                           ExternalModule spotlessModule,
+                                           boolean spotless,
                                            SequencedSet<String> dependencies,
                                            SequencedMap<String, BuildExecutorModule> custom) {
         this.configuration = configuration;
@@ -135,6 +155,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
         this.googlejavaformat = googlejavaformat;
         this.palantirJavaFormatModule = palantirJavaFormatModule;
         this.palantir = palantir;
+        this.princeOfSpaceModule = princeOfSpaceModule;
+        this.princeofspace = princeofspace;
         this.eclipseJavaFormatModule = eclipseJavaFormatModule;
         this.eclipse = eclipse;
         this.ktfmtModule = ktfmtModule;
@@ -143,6 +165,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
         this.ktlint = ktlint;
         this.scalafmtModule = scalafmtModule;
         this.scalafmt = scalafmt;
+        this.spotlessModule = spotlessModule;
+        this.spotless = spotless;
         this.dependencies = dependencies;
         this.custom = custom;
     }
@@ -158,6 +182,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -166,6 +192,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -181,6 +209,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -189,6 +219,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -204,6 +236,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -212,6 +246,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -227,6 +263,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -235,6 +273,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -250,6 +290,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -258,6 +300,35 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
+                dependencies,
+                custom);
+    }
+
+    public InferredSourceFormattingModule princeofspace(boolean princeofspace) {
+        return new InferredSourceFormattingModule(configuration,
+                verify,
+                licenseModule,
+                license,
+                openRewriteModule,
+                openrewrite,
+                googleJavaFormatModule,
+                googlejavaformat,
+                palantirJavaFormatModule,
+                palantir,
+                princeOfSpaceModule,
+                princeofspace,
+                eclipseJavaFormatModule,
+                eclipse,
+                ktfmtModule,
+                ktfmt,
+                ktlintModule,
+                ktlint,
+                scalafmtModule,
+                scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -273,6 +344,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -281,6 +354,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -296,6 +371,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -304,6 +381,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -319,6 +398,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -327,6 +408,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -342,6 +425,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -350,6 +435,35 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
+                dependencies,
+                custom);
+    }
+
+    public InferredSourceFormattingModule spotless(boolean spotless) {
+        return new InferredSourceFormattingModule(configuration,
+                verify,
+                licenseModule,
+                license,
+                openRewriteModule,
+                openrewrite,
+                googleJavaFormatModule,
+                googlejavaformat,
+                palantirJavaFormatModule,
+                palantir,
+                princeOfSpaceModule,
+                princeofspace,
+                eclipseJavaFormatModule,
+                eclipse,
+                ktfmtModule,
+                ktfmt,
+                ktlintModule,
+                ktlint,
+                scalafmtModule,
+                scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -365,6 +479,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -373,6 +489,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -388,6 +506,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 googlejavaformat,
                 palantirJavaFormatModule,
                 palantir,
+                princeOfSpaceModule,
+                princeofspace,
                 eclipseJavaFormatModule,
                 eclipse,
                 ktfmtModule,
@@ -396,6 +516,8 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
                 ktlint,
                 scalafmtModule,
                 scalafmt,
+                spotlessModule,
+                spotless,
                 dependencies,
                 custom);
     }
@@ -477,6 +599,12 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
             SequencedProperties.ofFiles(palantirFile).forEachProperty(values::put);
             formatters.put(PALANTIR, palantirJavaFormatModule.properties(values));
         }
+        Path princeOfSpaceFile = BuildStep.locate(configuration, PRINCEOFSPACE + ".properties");
+        if (princeOfSpaceFile != null && princeofspace) {
+            SequencedMap<String, String> values = new LinkedHashMap<>();
+            SequencedProperties.ofFiles(princeOfSpaceFile).forEachProperty(values::put);
+            formatters.put(PRINCEOFSPACE, princeOfSpaceModule.properties(values));
+        }
         Path eclipseFile = BuildStep.locate(configuration, ECLIPSE + ".properties"),
                 profileFile = BuildStep.locate(configuration, "eclipse-formatter.xml");
         if ((eclipseFile != null || profileFile != null) && eclipse) {
@@ -496,18 +624,46 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
             }
             formatters.put(ECLIPSE, module);
         }
+        Path spotlessFile = spotless ? BuildStep.locate(configuration, SPOTLESS + ".properties") : null;
+        SequencedMap<String, String> spotlessValues = new LinkedHashMap<>();
+        Set<String> spotlessSteps = new HashSet<>();
+        if (spotlessFile != null) {
+            SequencedProperties.ofFiles(spotlessFile).forEachProperty(spotlessValues::put);
+            spotlessValues.forEach((key, value) -> {
+                if (key.endsWith(".steps") && value != null) {
+                    Arrays.stream(value.split(",")).map(String::trim).forEach(spotlessSteps::add);
+                }
+            });
+            if (spotlessSteps.contains("licenseHeader") && inputs.contains(LICENSE)) {
+                throw new IllegalArgumentException(spotlessFile + " runs Spotless's licenseHeader step while a "
+                        + LicenseHeaderModule.CONFIGURATION + " checks the same header - keep one, or switch the"
+                        + " check off with jenesis.format.license=false");
+            }
+            if (!Collections.disjoint(spotlessSteps, SPOTLESS_JAVA)) {
+                formatters.put(SPOTLESS, spotlessModule.properties(spotlessValues));
+            }
+        }
         if (formatters.size() > 1) {
             throw new IllegalArgumentException("A configuration folder switches on " + formatters.sequencedKeySet()
                     + ", which would each format the same Java sources - keep the <name>.properties of one, or"
                     + " switch the others off with jenesis.format.<name>=false");
         }
         formatters.forEach((name, module) -> buildExecutor.addModule(name, module, inputs));
+        if (spotlessFile != null && !formatters.containsKey(SPOTLESS)) {
+            buildExecutor.addModule(SPOTLESS, spotlessModule.properties(spotlessValues), inputs);
+        }
         Path ktfmtFile = ktfmt ? BuildStep.locate(configuration, "ktfmt.properties") : null;
         ExternalModule ktlintDiscovered = ktlint ? ktlintModule.discovered(configuration, Path.of(".editorconfig")) : null;
         if (ktfmtFile != null && ktlintDiscovered != null) {
             throw new IllegalArgumentException(ktfmtFile + " selects ktfmt while ktlint formats the same Kotlin sources,"
                     + " as a configuration folder holds a ktlint.properties or an .editorconfig - set"
                     + " jenesis.format.ktlint=false to format with ktfmt alone, or remove ktfmt.properties");
+        }
+        if ((ktfmtFile != null || ktlintDiscovered != null) && !Collections.disjoint(spotlessSteps, SPOTLESS_KOTLIN)) {
+            throw new IllegalArgumentException(spotlessFile + " runs a Kotlin formatter of Spotless while "
+                    + (ktfmtFile != null ? "ktfmt" : "ktlint") + " formats the same Kotlin sources - keep the Spotless"
+                    + " step, or switch the other off with jenesis.format." + (ktfmtFile != null ? KTFMT : KTLINT)
+                    + "=false");
         }
         if (ktfmtFile != null) {
             SequencedMap<String, String> values = new LinkedHashMap<>();
@@ -518,6 +674,11 @@ public class InferredSourceFormattingModule implements BuildExecutorModule {
             buildExecutor.addModule(KTLINT, ktlintDiscovered, inputs);
         }
         ExternalModule scalafmtDiscovered = scalafmt ? scalafmtModule.discovered(configuration, Path.of(".scalafmt.conf")) : null;
+        if (scalafmtDiscovered != null && spotlessSteps.contains("scalafmt")) {
+            throw new IllegalArgumentException(spotlessFile + " runs Spotless's scalafmt step while scalafmt formats the"
+                    + " same Scala sources - keep the Spotless step, or switch the other off with"
+                    + " jenesis.format.scalafmt=false");
+        }
         if (scalafmtDiscovered != null) {
             buildExecutor.addModule(SCALAFMT, scalafmtDiscovered, inputs);
         }
