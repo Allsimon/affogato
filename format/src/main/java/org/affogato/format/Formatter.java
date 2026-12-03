@@ -22,7 +22,9 @@ public final class Formatter {
      * @throws ParseException if {@code src} is not valid Nix
      */
     public static String format(String src, int width, int indent, boolean strict) {
-        List<Doc.E> doc = Doc.fixup(Doc.removeDisabled(pretty(src, strict)));
+        List<Doc.E> doc = pretty(src, strict);
+        if (src.contains("/*nixfmt:disable*/")) doc = Doc.removeDisabled(doc);
+        doc = Doc.fixup(doc);
         String out = Layout.layout(width, indent, doc);
         return endsWithEofRegion(doc) ? Convert.stripStart(out) : Convert.strip(out) + "\n";
     }
