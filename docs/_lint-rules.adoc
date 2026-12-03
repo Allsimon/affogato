@@ -1451,6 +1451,11 @@ stdenv.mkDerivation {
     tar xf $src
     chmod -R u+w .'';
 
+  # So does the text after the opening quotes.
+  installCheckPhase = ''$out/bin/example --version
+    $out/bin/example --help
+  '';
+
   # Not fixed: an escape means something else in an indented string.
   distPhase = "printf 'done\\n'";
 }
@@ -1513,6 +1518,16 @@ stdenv.mkDerivation {
     runHook postUnpack
   '';
 
+  # So does the text after the opening quotes.
+  installCheckPhase = ''
+    runHook preInstallCheck
+
+    $out/bin/example --version
+    $out/bin/example --help
+
+    runHook postInstallCheck
+  '';
+
   # Not fixed: an escape means something else in an indented string.
   distPhase = "printf 'done\\n'";
 }
@@ -1526,7 +1541,8 @@ missing-phase-hooks.nix:12:3: warning[missing-phase-hooks]: 'buildPhase' does no
 missing-phase-hooks.nix:24:3: warning[missing-phase-hooks]: 'configurePhase' does not run 'runHook preConfigure' and 'runHook postConfigure' [fix]
 missing-phase-hooks.nix:25:3: warning[missing-phase-hooks]: 'fixupPhase' does not run 'runHook preFixup' and 'runHook postFixup' [fix]
 missing-phase-hooks.nix:28:3: warning[missing-phase-hooks]: 'unpackPhase' does not run 'runHook preUnpack' and 'runHook postUnpack' [fix]
-missing-phase-hooks.nix:33:3: warning[missing-phase-hooks]: 'distPhase' does not run 'runHook preDist' and 'runHook postDist'
+missing-phase-hooks.nix:33:3: warning[missing-phase-hooks]: 'installCheckPhase' does not run 'runHook preInstallCheck' and 'runHook postInstallCheck' [fix]
+missing-phase-hooks.nix:38:3: warning[missing-phase-hooks]: 'distPhase' does not run 'runHook preDist' and 'runHook postDist'
 ----
 
 [[lint-missing-final-attrs]]
