@@ -1,6 +1,5 @@
 package org.affogato.format;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -279,8 +278,9 @@ final class Doc {
                 in.poll();
                 in.push(merge(a, b));
             } else if (x instanceof Text a && y instanceof Text b && a.kind() == b.kind()) {
-                in.poll();
-                in.push(new Text(a.nest(), a.offset(), a.kind(), a.text() + b.text()));
+                StringBuilder sb = new StringBuilder(a.text());
+                while (in.peek() instanceof Text c && c.kind() == a.kind()) sb.append(((Text) in.poll()).text());
+                out.add(new Text(a.nest(), a.offset(), a.kind(), sb.toString()));
             } else if (x instanceof Spacing a && a.kind() == HARDSPACE && y instanceof Group g) {
                 in.poll();
                 List<E> body = new ArrayList<>(g.body().size() + 1);
@@ -314,7 +314,8 @@ final class Doc {
                 if (body.isEmpty()) {
                     pushAll(in, cat(pre, post));
                 } else {
-                    out.addAll(fixup(pre));
+                    if (pre.size() == 1 && !(pre.getFirst() instanceof Group)) out.add(pre.getFirst());
+                    else if (!pre.isEmpty()) out.addAll(fixup(pre));
                     out.add(new Group(g.ann(), new ArrayList<>(body)));
                     pushAll(in, post);
                 }
@@ -338,23 +339,17 @@ final class Doc {
      * under a nest gets its body wrapped in that nest, for the recursive {@link #fixup} to apply.
      */
     private static final class Input {
-        private final ArrayDeque<E> pushed = new ArrayDeque<>();
-        private final ArrayDeque<Frame> frames = new ArrayDeque<>();
+        private E lookahead;
+        private E[] pushed;
+        private int npushed;
+        private List<E> doc;
+        private int next, nest, offset;
+        private Frame up;
 
-        private static final class Frame {
-            final List<E> doc;
-            final int nest, offset;
-            int next;
-
-            Frame(List<E> doc, int nest, int offset) {
-                this.doc = doc;
-                this.nest = nest;
-                this.offset = offset;
-            }
-        }
+        private record Frame(List<E> doc, int next, int nest, int offset, Frame up) {}
 
         Input(List<E> doc) {
-            frames.push(new Frame(doc, 0, 0));
+            this.doc = doc;
         }
 
         boolean isEmpty() {
@@ -362,46 +357,58 @@ final class Doc {
         }
 
         E peek() {
-            if (pushed.isEmpty()) {
-                E e = read();
-                if (e == null) return null;
-                pushed.push(e);
-            }
-            return pushed.peek();
+            if (npushed > 0) return pushed[npushed - 1];
+            if (lookahead == null) lookahead = read();
+            return lookahead;
         }
 
         E poll() {
-            return pushed.isEmpty() ? read() : pushed.pop();
+            if (npushed > 0) return pushed[--npushed];
+            E e = lookahead;
+            if (e == null) return read();
+            lookahead = null;
+            return e;
         }
 
         void push(E e) {
-            pushed.push(e);
+            if (pushed == null) pushed = new E[4];
+            else if (npushed == pushed.length) pushed = java.util.Arrays.copyOf(pushed, npushed * 2);
+            pushed[npushed++] = e;
         }
 
         private E read() {
-            while (!frames.isEmpty()) {
-                Frame f = frames.peek();
-                if (f.next == f.doc.size()) {
-                    frames.pop();
+            while (true) {
+                if (next == doc.size()) {
+                    if (up == null) return null;
+                    doc = up.doc;
+                    next = up.next;
+                    nest = up.nest;
+                    offset = up.offset;
+                    up = up.up;
                     continue;
                 }
-                E e = f.doc.get(f.next++);
+                E e = doc.get(next++);
                 switch (e) {
-                    case Nest n -> frames.push(new Frame(n.body(), f.nest + n.nest(), f.offset + n.offset()));
+                    case Nest n -> {
+                        up = new Frame(doc, next, nest, offset, up);
+                        doc = n.body();
+                        next = 0;
+                        nest += n.nest();
+                        offset += n.offset();
+                    }
                     case Text t -> {
-                        return shifted(f.nest, f.offset, t);
+                        return shifted(nest, offset, t);
                     }
                     case Group g -> {
-                        return f.nest == 0 && f.offset == 0
+                        return nest == 0 && offset == 0
                                 ? g
-                                : new Group(g.ann(), List.of(new Nest(f.nest, f.offset, g.body())));
+                                : new Group(g.ann(), List.of(new Nest(nest, offset, g.body())));
                     }
-                    case Spacing s -> {
-                        return s;
+                    case Spacing sp -> {
+                        return sp;
                     }
                 }
             }
-            return null;
         }
     }
 
