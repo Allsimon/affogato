@@ -119,6 +119,8 @@ public final class Analysis {
      * Analyses {@code text}, parsed as {@code tree}, of the file at {@code path}, null when it is not a file; with
      * {@code evaluator} for what takes evaluating, when not null.
      */
+    private java.net.URI base;
+
     public Analysis(String path, String text, SyntaxTree tree, Evaluator evaluator, Workspace workspace) {
         this.path = path;
         this.text = text;
@@ -964,7 +966,7 @@ public final class Analysis {
      */
     public Span definition(int offset) {
         Node node = tree.at(offset).parent();
-        String target = node == null || path == null ? null : pathTarget(tree, node, path);
+        String target = node == null || path == null ? null : pathTarget(tree, node, base());
         if (target != null) return new Span(target, 0, 0);
         Node definition = definitionAt(tree, offset);
         if (definition != null) return span(null, nameToken(definition));
@@ -1148,13 +1150,13 @@ public final class Analysis {
     public List<Link> links() {
         List<Link> links = new ArrayList<>();
         collect(tree.root(), node -> {
-            List<Node> children = node.children();
-            String target = path == null ? null : pathTarget(tree, node, path);
+            String target = path == null ? null : pathTarget(tree, node, base());
             if (target != null) {
                 links.add(new Link(node.start(), node.end(), target, true));
             } else if (node.kind == NodeKind.URI) {
                 links.add(new Link(node.start(), node.end(), tree.text(node), false));
             } else if (node.kind == NodeKind.STRING
+                    && node.children() instanceof List<Node> children
                     && children.size() == 3
                     && children.get(1).token == Lexeme.Kind.STR_TEXT
                     && isUrl(tree.text(children.get(1)))) {
@@ -1192,11 +1194,16 @@ public final class Analysis {
      * The file a path without interpolation names, resolved against the file at {@code base}, the {@code default.nix}
      * in it when it is a directory, as {@code import} has it; else null.
      */
-    private static String pathTarget(SyntaxTree tree, Node node, String base) {
+    private java.net.URI base() {
+        if (base == null) base = new File(path).toURI();
+        return base;
+    }
+
+    private static String pathTarget(SyntaxTree tree, Node node, java.net.URI base) {
+        if (node.kind != NodeKind.PATH) return null;
         List<Node> children = node.children();
-        if (node.kind != NodeKind.PATH || children.size() != 1 || children.getFirst().token != Lexeme.Kind.PATH)
-            return null;
-        String path = new File(base).toURI().resolve(tree.text(node)).getPath();
+        if (children.size() != 1 || children.getFirst().token != Lexeme.Kind.PATH) return null;
+        String path = base.resolve(tree.text(node)).getPath();
         if (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
         return new File(path).isDirectory() ? path + "/default.nix" : path;
     }
