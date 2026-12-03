@@ -130,7 +130,7 @@ Each rule shows a case from the linter's tests: the original code, what the rule
 
 |<<lint-missing-phase-hooks,`missing-phase-hooks`>>
 |⚠️ warning
-|A phase such as `installPhase` set to a string that does not run its hooks: nixpkgs expects `runHook preInstall` first and `runHook postInstall` last, so that `preInstall` and `postInstall` still work. The fix adds the missing calls to strings of several lines.
+|A phase such as `installPhase` set to a string that does not run its hooks: nixpkgs expects `runHook preInstall` first and `runHook postInstall` last, so that `preInstall` and `postInstall` still work. The fix adds the missing calls, each set apart by a blank line, and turns a one-line string into an indented one, unless it holds an escape.
 
 |<<lint-missing-final-attrs,`missing-final-attrs`>>
 |⚠️ warning
@@ -1413,7 +1413,7 @@ Conventions of nixpkgs for derivations.
 [[lint-missing-phase-hooks]]
 === `missing-phase-hooks`
 
-Severity: ⚠️ warning. A phase such as `installPhase` set to a string that does not run its hooks: nixpkgs expects `runHook preInstall` first and `runHook postInstall` last, so that `preInstall` and `postInstall` still work. The fix adds the missing calls to strings of several lines.
+Severity: ⚠️ warning. A phase such as `installPhase` set to a string that does not run its hooks: nixpkgs expects `runHook preInstall` first and `runHook postInstall` last, so that `preInstall` and `postInstall` still work. The fix adds the missing calls, each set apart by a blank line, and turns a one-line string into an indented one, unless it holds an escape.
 
 link:playground/index.html?rule=missing-phase-hooks[Try it in the playground]
 
@@ -1442,9 +1442,12 @@ stdenv.mkDerivation {
     runHook postCheck
   '';
 
-  # Not fixed: the calls need lines of their own.
+  # A one-line string becomes an indented one.
   configurePhase = "./configure --prefix=$out";
   fixupPhase = ''true'';
+
+  # Not fixed: an escape means something else in an indented string.
+  distPhase = "printf 'done\\n'";
 }
 ----
 
@@ -1479,9 +1482,24 @@ stdenv.mkDerivation {
     runHook postCheck
   '';
 
-  # Not fixed: the calls need lines of their own.
-  configurePhase = "./configure --prefix=$out";
-  fixupPhase = ''true'';
+  # A one-line string becomes an indented one.
+  configurePhase = ''
+    runHook preConfigure
+
+    ./configure --prefix=$out
+
+    runHook postConfigure
+  '';
+  fixupPhase = ''
+    runHook preFixup
+
+    true
+
+    runHook postFixup
+  '';
+
+  # Not fixed: an escape means something else in an indented string.
+  distPhase = "printf 'done\\n'";
 }
 ----
 
@@ -1490,8 +1508,9 @@ stdenv.mkDerivation {
 ----
 missing-phase-hooks.nix:6:3: warning[missing-phase-hooks]: 'installPhase' does not run 'runHook preInstall' and 'runHook postInstall' [fix]
 missing-phase-hooks.nix:12:3: warning[missing-phase-hooks]: 'buildPhase' does not run 'runHook postBuild' [fix]
-missing-phase-hooks.nix:24:3: warning[missing-phase-hooks]: 'configurePhase' does not run 'runHook preConfigure' and 'runHook postConfigure'
-missing-phase-hooks.nix:25:3: warning[missing-phase-hooks]: 'fixupPhase' does not run 'runHook preFixup' and 'runHook postFixup'
+missing-phase-hooks.nix:24:3: warning[missing-phase-hooks]: 'configurePhase' does not run 'runHook preConfigure' and 'runHook postConfigure' [fix]
+missing-phase-hooks.nix:25:3: warning[missing-phase-hooks]: 'fixupPhase' does not run 'runHook preFixup' and 'runHook postFixup' [fix]
+missing-phase-hooks.nix:28:3: warning[missing-phase-hooks]: 'distPhase' does not run 'runHook preDist' and 'runHook postDist'
 ----
 
 [[lint-missing-final-attrs]]

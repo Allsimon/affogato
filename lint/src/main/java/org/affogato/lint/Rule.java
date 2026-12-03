@@ -82,7 +82,8 @@ public enum Rule {
             WARNING,
             "A phase such as `installPhase` set to a string that does not run its hooks: nixpkgs expects"
                     + " `runHook preInstall` first and `runHook postInstall` last, so that `preInstall` and"
-                    + " `postInstall` still work. The fix adds the missing calls to strings of several lines."),
+                    + " `postInstall` still work. The fix adds the missing calls, each set apart by a blank line,"
+                    + " and turns a one-line string into an indented one, unless it holds an escape."),
     MISSING_FINAL_ATTRS(
             WARNING,
             "A derivation built from a `rec` set whose attributes refer to each other, such as `+stdenv.mkDerivation"
