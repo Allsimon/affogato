@@ -34,10 +34,15 @@ import org.affogato.lint.Rule;
 import org.affogato.lint.Suppressions;
 import org.affogato.parser.Highlighter;
 import org.affogato.parser.Injections;
+import org.affogato.parser.Lexeme;
 import org.affogato.parser.NodeKind;
+import org.affogato.parser.ParseException;
+import org.affogato.parser.Parser;
+import org.affogato.parser.Syntax;
 import org.affogato.parser.SyntaxTree;
 import org.affogato.parser.SyntaxTree.Node;
 import org.affogato.parser.SyntaxView;
+import org.affogato.parser.Tokenizer;
 
 /** A language server for Nix, speaking JSON-RPC with {@code Content-Length} framing, as the protocol has it. */
 public final class Server {
@@ -45,17 +50,44 @@ public final class Server {
         private final String text;
         private final Lines lines;
         private final SyntaxTree tree;
+        /** The lexemes of an open document, for its semantic tokens; null for the other files of the workspace. */
+        private final List<Lexeme> lexemes;
+
+        private Syntax.Node syntax;
+        private ParseException syntaxError;
         private Set<Rule> lintedRules;
         private List<Diagnostic> lint;
 
-        private Document(String text) {
+        private Document(String text, boolean open) {
             this.text = text;
             this.lines = new Lines(text);
-            this.tree = SyntaxTree.parse(text);
+            List<Lexeme> lexemes = Tokenizer.tokenize(text);
+            this.tree = SyntaxTree.parse(text, lexemes);
+            this.lexemes = open ? lexemes : null;
         }
 
         static Document of(String text) {
-            return new Document(text);
+            return new Document(text, false);
+        }
+
+        static Document open(String text) {
+            return new Document(text, true);
+        }
+
+        List<Highlighter.Span> highlight() {
+            return lexemes == null ? Highlighter.highlight(text) : Highlighter.highlight(text, lexemes);
+        }
+
+        /** The parser's tree, null if the text does not parse. */
+        Syntax.Node syntax() {
+            if (syntax == null && syntaxError == null) {
+                try {
+                    syntax = Parser.parseSyntax(text);
+                } catch (ParseException e) {
+                    syntaxError = e;
+                }
+            }
+            return syntax;
         }
 
         String text() {
@@ -73,7 +105,7 @@ public final class Server {
         /** The linter's findings, kept until the rules change. */
         List<Diagnostic> lint(Set<Rule> rules) {
             if (lint == null || !rules.equals(lintedRules)) {
-                lint = Linter.lint(text, rules);
+                lint = syntax() != null ? Linter.lint(text, syntax, rules) : Linter.syntaxError(text, syntaxError);
                 lintedRules = EnumSet.copyOf(rules);
             }
             return lint;
@@ -372,7 +404,7 @@ public final class Server {
             case "textDocument/didChange" -> {
                 List<?> changes = (List<?>) params.get("contentChanges");
                 String text = (String) ((Map<?, ?>) changes.getLast()).get("text");
-                if (changedAgain) documents.put(uri(params), Document.of(text));
+                if (changedAgain) documents.put(uri(params), Document.open(text));
                 else open(uri(params), text, out);
                 yield null;
             }
@@ -552,7 +584,7 @@ public final class Server {
     }
 
     private void open(String uri, String text, List<Map<String, Object>> out) {
-        Document document = Document.of(text);
+        Document document = Document.open(text);
         documents.put(uri, document);
         out.add(diagnostics(uri, document));
     }
@@ -1074,7 +1106,8 @@ public final class Server {
         if (only != null && !kindIn("quickfix", only) && !kindIn("refactor.rewrite", only)) return actions;
         if (updates != null) update(actions, uri, document.text(), start, end, outdated.get(uri), params);
         Analysis analysis = analysis(params);
-        for (Analysis.Rewrite rewrite : analysis.bindings(start)) rewrite(actions, uri, lines, rewrite);
+        for (Analysis.Rewrite rewrite : analysis.bindings(start, document.syntax()))
+            rewrite(actions, uri, lines, rewrite);
         Analysis.Rewrite quotes = analysis.attributeQuotes(start);
         if (quotes == null) quotes = analysis.stringQuotes(start);
         if (quotes != null) rewrite(actions, uri, lines, quotes);
@@ -1315,7 +1348,7 @@ public final class Server {
         String text = document.text();
         int previousLine = 0;
         int previousStart = 0;
-        for (Highlighter.Span span : Highlighter.highlight(text)) {
+        for (Highlighter.Span span : document.highlight()) {
             int start = span.start();
             while (start < span.end()) {
                 int lineEnd = text.indexOf('\n', start);

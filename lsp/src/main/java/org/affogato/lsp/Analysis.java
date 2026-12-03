@@ -1238,8 +1238,12 @@ public final class Analysis {
 
     /** Expanding then collapsing the binding at {@code offset}, those that apply. */
     public List<Rewrite> bindings(int offset) {
+        return bindings(offset, Bindings.parse(text));
+    }
+
+    /** As {@link #bindings(int)}, on {@code root}, the tree {@link Bindings#parse} gives, null if none. */
+    public List<Rewrite> bindings(int offset, org.affogato.parser.Syntax.Node root) {
         List<Rewrite> rewrites = new ArrayList<>();
-        org.affogato.parser.Syntax.Node root = Bindings.parse(text);
         Bindings.Rewrite expand = Bindings.expand(text, root, offset);
         if (expand != null)
             rewrites.add(new Rewrite("Expand the binding", expand.start(), expand.end(), expand.text()));

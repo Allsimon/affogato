@@ -56,7 +56,11 @@ public final class SyntaxTree {
     }
 
     public static SyntaxTree parse(String src) {
-        List<Lexeme> lexemes = Tokenizer.tokenize(src);
+        return parse(src, Tokenizer.tokenize(src));
+    }
+
+    /** As {@link #parse(String)}, from the lexemes {@link Tokenizer#tokenize} gave for {@code src}. */
+    public static SyntaxTree parse(String src, List<Lexeme> lexemes) {
         Builder builder = new Builder(src, lexemes);
         TreeParser.parse(builder);
         List<Lexeme> comments = new ArrayList<>();

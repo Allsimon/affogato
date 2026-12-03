@@ -33,10 +33,24 @@ public final class Linter {
         Node root;
         try {
             root = Parser.parseSyntax(src);
+        } catch (ParseException e) {
+            return syntaxError(src, e);
+        }
+        return lint(src, root, rules);
+    }
+
+    /** The single finding of code that does not parse, {@code e} being the error parsing {@code src} raised. */
+    public static List<Diagnostic> syntaxError(String src, ParseException e) {
+        int at = Math.min(e.offset, src.length());
+        return List.of(new Diagnostic(Rule.SYNTAX_ERROR, at, at, e.getMessage(), List.of()));
+    }
+
+    /** As {@link #lint(String, Set)}, on {@code root}, the tree {@link Parser#parseSyntax} gave for {@code src}. */
+    public static List<Diagnostic> lint(String src, Node root, Set<Rule> rules) {
+        try {
             Parser.lower(root);
         } catch (ParseException e) {
-            int at = Math.min(e.offset, src.length());
-            return List.of(new Diagnostic(Rule.SYNTAX_ERROR, at, at, e.getMessage(), List.of()));
+            return syntaxError(src, e);
         }
         Scope scope = new Scope(root);
         List<Diagnostic> out = new ArrayList<>();
