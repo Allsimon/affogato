@@ -682,7 +682,7 @@ final class Convert {
     private List<List<StringPart>> simpleStringLines(Syntax.Str s) {
         List<List<StringPart>> lines = new ArrayList<>();
         for (List<StringPart> l : splitLines(rawParts("", s.parts()))) lines.add(normalizeLine(l));
-        return lines.stream().map(List::copyOf).toList();
+        return copyOfAll(lines);
     }
 
     private Term string(Syntax.Str s) {
@@ -700,15 +700,14 @@ final class Convert {
                     String head = src.substring(s.open().start() + 2, s.open().end());
                     List<List<StringPart>> lines = new ArrayList<>();
                     for (List<StringPart> l : splitLines(rawParts(head, s.parts()))) {
-                        lines.add(new ArrayList<>(l.stream()
-                                .filter(p -> !(p instanceof TextPart(String t) && t.isEmpty()))
-                                .toList()));
+                        l.removeIf(p -> p instanceof TextPart(String t) && t.isEmpty());
+                        lines.add(l);
                     }
                     Object[] r = fixIndentedString(lines);
                     if (cuts != before) cutHolder[0] = r[0];
                     @SuppressWarnings("unchecked")
                     List<List<StringPart>> fixed = (List<List<StringPart>>) r[1];
-                    return fixed.stream().map(List::copyOf).toList();
+                    return copyOfAll(fixed);
                 },
                 () -> s.close().end());
         String cut = (String) cutHolder[0];
@@ -722,6 +721,12 @@ final class Convert {
             return new SimpleString(new Ann<>(a.pre(), a.line(), converted, a.trail()));
         }
         return new IndentedString(cut, a);
+    }
+
+    private static <T> List<List<T>> copyOfAll(List<List<T>> lists) {
+        List<List<T>> out = new ArrayList<>(lists.size());
+        for (List<T> l : lists) out.add(List.copyOf(l));
+        return List.copyOf(out);
     }
 
     private static boolean shouldBeSimpleString(List<List<StringPart>> parts) {

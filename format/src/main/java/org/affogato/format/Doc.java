@@ -164,7 +164,10 @@ final class Doc {
     static boolean isComment(E e) {
         return switch (e) {
             case Text t -> t.kind() == Kind.COMMENT || t.kind() == Kind.TRAILING_COMMENT;
-            case Group g -> g.body().stream().allMatch(x -> isComment(x) || isHard(x));
+            case Group g -> {
+                for (E x : g.body()) if (!isComment(x) && !isHard(x)) yield false;
+                yield true;
+            }
             case Spacing s -> false;
             case Nest n -> throw unresolved();
         };
