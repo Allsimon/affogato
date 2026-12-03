@@ -46,6 +46,7 @@ final class Layout {
     private Indent indents = new Indent(0, 0, null);
     private boolean suppress;
     private final StringBuilder out = new StringBuilder();
+    private final StringBuilder fitted = new StringBuilder();
 
     private Layout(int tw, int iw) {
         this.tw = tw;
@@ -100,7 +101,7 @@ final class Layout {
             case Text t -> {
                 switch (t.kind()) {
                     case TRAILING_COMMENT -> {
-                        if (cc == 2 && nextIndent(xs)[0] > indents.nl()) {
+                        if (cc == 2 && nestOf(nextIndent(xs)) > indents.nl()) {
                             putPlain(" ");
                             putPlain(t.text());
                         } else {
@@ -184,22 +185,22 @@ final class Layout {
                                 inner.ann(),
                                 inner.body().subList(1, inner.body().size())));
             }
-            int[] ni = nextIndent(Seq.norm(Seq.of(g, null)));
-            int nl = ni[0], off = ni[1];
+            long ni = nextIndent(Seq.norm(Seq.of(g, null)));
+            int nl = nestOf(ni), off = offsetOf(ni);
             int lastLineNL = indents.nl();
             int lineNL = lastLineNL + (nl > lastLineNL ? iw : 0);
-            int indentWillIncrease = nextIndent(rest)[0] > lineNL ? iw : 0;
-            String t = fits(indentWillIncrease, tw - firstLineWidth(rest), Seq.norm(Seq.of(g, null)));
-            if (t == null) return false;
-            putText(nl, off, t, true);
+            int indentWillIncrease = nestOf(nextIndent(rest)) > lineNL ? iw : 0;
+            if (!fits(indentWillIncrease, tw - firstLineWidth(rest), Seq.norm(Seq.of(g, null)))) return false;
+            putText(nl, off, fitted.toString(), true);
             return true;
         } else {
             int lineNL = indents.nl();
-            int indentWillIncrease = nextIndent(rest)[0] > lineNL ? iw : 0;
-            String t = fits(indentWillIncrease - cc, tw - cc - firstLineWidth(rest), Seq.norm(Seq.of(grp, null)));
-            if (t == null) return false;
-            emit(t);
-            cc += textWidth(t);
+            int indentWillIncrease = nestOf(nextIndent(rest)) > lineNL ? iw : 0;
+            if (!fits(indentWillIncrease - cc, tw - cc - firstLineWidth(rest), Seq.norm(Seq.of(grp, null)))) {
+                return false;
+            }
+            if (!suppress) out.append(fitted);
+            cc += fitted.codePointCount(0, fitted.length());
             return true;
         }
     }
@@ -207,6 +208,7 @@ final class Layout {
     /** The (pre, prio, post) segmentations of a group, one per priority group it holds. */
     @SuppressWarnings("unchecked")
     private static List<List<E>[]> priorityGroups(List<E> doc) {
+        if (!hasPriorityGroup(doc)) return List.of();
         List<Boolean> prio = new ArrayList<>();
         List<List<E>> segs = new ArrayList<>();
         segments(doc, prio, segs);
@@ -219,6 +221,17 @@ final class Layout {
             out.add(new List[] {pre, segs.get(i), post});
         }
         return out;
+    }
+
+    private static boolean hasPriorityGroup(List<E> doc) {
+        for (E x : doc) {
+            if (x instanceof Group g
+                    && (g.ann() == GroupAnn.PRIORITY
+                            || g.ann() == GroupAnn.TRANSPARENT && hasPriorityGroup(g.body()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void segments(List<E> doc, List<Boolean> prio, List<List<E>> segs) {
@@ -238,15 +251,16 @@ final class Layout {
     }
 
     /**
-     * Fits the document on one line of width {@code c}, or returns null. {@code ni} is the indentation of the next
-     * line relative to this one, for trailing comments.
+     * Fits the document on one line of width {@code c} into {@link #fitted}, or returns false. {@code ni} is the
+     * indentation of the next line relative to this one, for trailing comments.
      */
-    private static String fits(int ni, int c, Seq s) {
-        StringBuilder sb = new StringBuilder();
+    private boolean fits(int ni, int c, Seq s) {
+        StringBuilder sb = fitted;
+        sb.setLength(0);
         while (true) {
-            if (c < 0) return null;
+            if (c < 0) return false;
             s = mergeHead(s);
-            if (s == null) return sb.toString();
+            if (s == null) return true;
             E x = head(s);
             s = tail(s);
             switch (x) {
@@ -265,7 +279,7 @@ final class Layout {
                         }
                         case TRAILING -> {}
                         default -> {
-                            return null;
+                            return false;
                         }
                     }
                 }
@@ -278,7 +292,7 @@ final class Layout {
                             c--;
                         }
                         default -> {
-                            return null;
+                            return false;
                         }
                     }
                 }
@@ -309,7 +323,7 @@ final class Layout {
         }
     }
 
-    private static boolean firstLineFits(int targetWidth, int maxWidth, Seq s) {
+    private boolean firstLineFits(int targetWidth, int maxWidth, Seq s) {
         int c = maxWidth;
         while (true) {
             if (c < 0) return false;
@@ -327,23 +341,36 @@ final class Layout {
                     c--;
                 }
                 case Group g -> {
-                    String t = fits(0, c - firstLineWidth(s), Seq.norm(Seq.of(g.body(), null)));
-                    if (t == null) s = Seq.norm(Seq.of(g.body(), s));
-                    else c -= textWidth(t);
+                    if (!fits(0, c - firstLineWidth(s), Seq.norm(Seq.of(g.body(), null)))) {
+                        s = Seq.norm(Seq.of(g.body(), s));
+                    } else {
+                        c -= fitted.codePointCount(0, fitted.length());
+                    }
                 }
                 case Nest n -> throw Doc.unresolved();
             }
         }
     }
 
-    /** Nesting level and offset of the first text; like nixfmt, it looks no further than the first group. */
-    private static int[] nextIndent(Seq s) {
+    /**
+     * Nesting level of the first text, and its offset in the low bits ({@link #offsetOf}); like nixfmt, it looks no
+     * further than the first group.
+     */
+    private static long nextIndent(Seq s) {
         while (s != null) {
             E x = head(s);
             s = tail(s);
-            if (x instanceof Text t) return new int[] {t.nest(), t.offset()};
+            if (x instanceof Text t) return (long) t.nest() << 32 | (t.offset() & 0xffffffffL);
             if (x instanceof Group g) s = Seq.norm(Seq.of(g.body(), null));
         }
-        return new int[] {0, 0};
+        return 0;
+    }
+
+    private static int nestOf(long indent) {
+        return (int) (indent >> 32);
+    }
+
+    private static int offsetOf(long indent) {
+        return (int) indent;
     }
 }
