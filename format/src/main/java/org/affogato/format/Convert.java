@@ -24,6 +24,8 @@ final class Convert {
     /** Line start of the open disabled region, or -1. */
     private int pendingDisable = -1;
 
+    private int lastLine = -1;
+
     private int cuts;
     /** Interpolation depth: nixfmt's strict mode leaves the source lines inside interpolations alone. */
     private int depth;
@@ -55,6 +57,13 @@ final class Convert {
 
     private int line(int offset) {
         if (strict && depth == 0) return 0;
+        int l = lastLine;
+        if (l < 0 || l > 0 && lineBreaks[l - 1] >= offset) l = lineIndex(offset);
+        while (l < lineBreaks.length && lineBreaks[l] < offset) l++;
+        return lastLine = l;
+    }
+
+    private int lineIndex(int offset) {
         int lo = 0, hi = lineBreaks.length;
         while (lo < hi) {
             int mid = (lo + hi) >>> 1;
