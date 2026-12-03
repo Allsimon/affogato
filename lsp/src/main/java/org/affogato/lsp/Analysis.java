@@ -1239,10 +1239,11 @@ public final class Analysis {
     /** Expanding then collapsing the binding at {@code offset}, those that apply. */
     public List<Rewrite> bindings(int offset) {
         List<Rewrite> rewrites = new ArrayList<>();
-        Bindings.Rewrite expand = Bindings.expand(text, offset);
+        org.affogato.parser.Syntax.Node root = Bindings.parse(text);
+        Bindings.Rewrite expand = Bindings.expand(text, root, offset);
         if (expand != null)
             rewrites.add(new Rewrite("Expand the binding", expand.start(), expand.end(), expand.text()));
-        Bindings.Rewrite collapse = Bindings.collapse(text, offset);
+        Bindings.Rewrite collapse = Bindings.collapse(text, root, offset);
         if (collapse != null)
             rewrites.add(new Rewrite("Collapse the binding", collapse.start(), collapse.end(), collapse.text()));
         return rewrites;
