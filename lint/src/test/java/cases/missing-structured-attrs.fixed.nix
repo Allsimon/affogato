@@ -50,4 +50,25 @@
   component = buildHomeAssistantComponent {
     inherit pname version;
   };
+
+  # After the comment that ends the line of `version`.
+  commented = stdenv.mkDerivation {
+    pname = "commented";
+    version = "1.0"; # pinned
+
+    __structuredAttrs = true;
+
+    src = ./.;
+  };
+
+  # Above the comment of the first binding.
+  braced = stdenv.mkDerivation { # no name
+    __structuredAttrs = true;
+
+    # The sources.
+    src = ./.;
+  };
+
+  inline = stdenv.mkDerivation { pname = "inline"; __structuredAttrs = true; };
+  empty = stdenv.mkDerivation { __structuredAttrs = true; };
 }
