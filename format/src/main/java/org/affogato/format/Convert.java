@@ -31,9 +31,11 @@ final class Convert {
     private Convert(String src, boolean strict) {
         this.src = src;
         this.strict = strict;
-        this.lineBreaks = java.util.stream.IntStream.range(0, src.length())
-                .filter(i -> src.charAt(i) == '\n')
-                .toArray();
+        int n = 0;
+        for (int i = src.indexOf('\n'); i >= 0; i = src.indexOf('\n', i + 1)) n++;
+        this.lineBreaks = new int[n];
+        n = 0;
+        for (int i = src.indexOf('\n'); i >= 0; i = src.indexOf('\n', i + 1)) lineBreaks[n++] = i;
     }
 
     static Whole file(String src, Node root, boolean strict) {
@@ -338,9 +340,12 @@ final class Convert {
 
     /** Splits the trivia after a token into its trailing comment and the leading trivia of the next one. */
     private String afterToken(int end) {
-        Scan sc = scan(skipHSpace(end));
+        int p = skipHSpace(end);
+        if (p == src.length()) return null;
+        char c = src.charAt(p);
+        if (c != '#' && c != '/' && c != '\n' && c != '\r') return null;
+        Scan sc = scan(p);
         List<PT> pts = sc.items;
-        int nextCol = column(sc.end);
         int k = 0;
         while (k < pts.size() && isTrailing(pts.get(k))) k++;
         List<PT> trailing = pts.subList(0, k), leading = pts.subList(k, pts.size());
@@ -353,7 +358,7 @@ final class Convert {
                     || leading.size() == 1
                             && leading.getFirst() instanceof PNewlines(int n2)
                             && n2 == 1
-                            && pos == nextCol) {
+                            && pos == column(sc.end)) {
                 pending.addAll(convertLeading(pts));
                 return null;
             }
@@ -386,7 +391,11 @@ final class Convert {
             case SPATH -> TokKind.ENV_PATH;
             default -> TokKind.SYMBOL;
         };
-        return lexeme(t.start(), () -> toks.computeIfAbsent(new Tok(kind, t.text()), k -> k), t::end);
+        List<Trivium> pre = take();
+        int line = line(t.start());
+        Tok tok = new Tok(kind, t.text());
+        Tok shared = toks.putIfAbsent(tok, tok);
+        return new Ann<>(pre, line, shared == null ? tok : shared, afterToken(t.end()));
     }
 
     private Ann<Tok> leafOrNull(org.affogato.parser.Token t) {
