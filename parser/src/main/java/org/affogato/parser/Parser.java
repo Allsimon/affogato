@@ -22,6 +22,11 @@ public final class Parser {
         return Lower.lower(parseSyntax(src));
     }
 
+    /** The tree {@link #parseSyntax} gave, lowered as {@link #parse} does. */
+    public static Ast.Expr lower(Node root) {
+        return Lower.lower(root);
+    }
+
     public static Node parseSyntax(String src) {
         Parser p = new Parser(src);
         Node e = p.parseExpr();
