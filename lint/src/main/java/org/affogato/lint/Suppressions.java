@@ -20,6 +20,10 @@ public final class Suppressions {
     private final int[] lineStarts;
 
     private Suppressions(String src) {
+        if (!src.contains("affogato:")) {
+            lineStarts = null;
+            return;
+        }
         lineStarts = starts(src);
         for (Lexeme l : Tokenizer.tokenize(src)) {
             if (l.kind() != Lexeme.Kind.COMMENT) continue;
@@ -104,6 +108,7 @@ public final class Suppressions {
         if (d.rule() == Rule.SYNTAX_ERROR) return false;
         String id = d.rule().id();
         return file.contains(id)
-                || lines.getOrDefault(line(d.start()), Set.of()).contains(id);
+                || !lines.isEmpty()
+                        && lines.getOrDefault(line(d.start()), Set.of()).contains(id);
     }
 }
