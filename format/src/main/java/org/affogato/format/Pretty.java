@@ -893,8 +893,14 @@ final class Pretty {
     private static List<E> prettySimpleString(List<List<StringPart>> lines) {
         return group(cat(
                 text("\""),
-                sepBy(text("\n"), lines.stream().map(Pretty::stringParts).toList()),
+                sepBy(text("\n"), lines.size() == 1 ? List.of(stringParts(lines.getFirst())) : stringPartsOf(lines)),
                 text("\"")));
+    }
+
+    private static List<List<E>> stringPartsOf(List<List<StringPart>> lines) {
+        List<List<E>> docs = new ArrayList<>(lines.size());
+        for (List<StringPart> l : lines) docs.add(stringParts(l));
+        return docs;
     }
 
     private static List<E> prettyIndentedString(String cut, List<List<StringPart>> lines) {
