@@ -7,7 +7,12 @@ import picocli.CommandLine.Command;
 public final class Fix extends Rewrite {
     @Override
     String rewrite(String src) {
-        return style.format(Linter.fix(src));
+        String fixed = Linter.fix(src);
+        String formatted = style.format(fixed);
+        if (formatted.equals(fixed)) return formatted;
+        // Some fixes need each binding on a line of its own, as phase-order does.
+        String again = Linter.fix(formatted);
+        return again.equals(formatted) ? formatted : style.format(again);
     }
 
     @Override

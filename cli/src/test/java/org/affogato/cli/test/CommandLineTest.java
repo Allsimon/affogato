@@ -215,6 +215,17 @@ class CommandLineTest {
     }
 
     @Test
+    void fixIsIdempotentWhenAFixNeedsTheFormat() throws IOException {
+        Path p = file("a.nix", "{ stdenv }: stdenv.mkDerivation { installPhase = \"x\"; buildPhase = \"y\"; }");
+        assertThat(run("fix", p.toString())).isZero();
+        Files.setLastModifiedTime(p, EPOCH);
+
+        assertThat(run("fix", p.toString())).isZero();
+
+        assertThat(Files.getLastModifiedTime(p)).isEqualTo(EPOCH);
+    }
+
+    @Test
     void fixFailsOnSyntaxError() throws IOException {
         Path p = file("bad.nix", "{ a = ; }");
 
