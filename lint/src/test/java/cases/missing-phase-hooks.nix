@@ -24,6 +24,11 @@ stdenv.mkDerivation {
   configurePhase = "./configure --prefix=$out";
   fixupPhase = ''true'';
 
+  # The closing quotes go to a line of their own.
+  unpackPhase = ''
+    tar xf $src
+    chmod -R u+w .'';
+
   # Not fixed: an escape means something else in an indented string.
   distPhase = "printf 'done\\n'";
 }

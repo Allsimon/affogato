@@ -692,7 +692,7 @@ final class Packaging {
                 "'" + Scope.name(name) + "' does not run " + missing,
                 body.indexOf('\n') < 0
                         ? rewrite(src, Nodes.start(name), str, body, pre, post)
-                        : fix(str, body, hasPre ? null : pre, hasPost ? null : post)));
+                        : fix(src, Nodes.start(name), str, body, hasPre ? null : pre, hasPost ? null : post)));
     }
 
     private static boolean isFakeSri(String s) {
@@ -719,23 +719,37 @@ final class Packaging {
 
     /**
      * Adds the calls on lines of their own, set apart by a blank line, at the indentation of the first line. Only an
-     * indented string that starts and ends with a line break has room for them.
+     * indented string that starts with a line break has room for them; one that ends on its last command gets its
+     * closing '' moved to a line of its own.
      */
-    private static List<Edit> fix(Str str, String body, String pre, String post) {
+    private static List<Edit> fix(String src, int attr, Str str, String body, String pre, String post) {
         // The lexer keeps the line break after the opening '' in its token, as Nix's does.
         int last = body.lastIndexOf('\n');
         if (str.open().type() != TokenType.IND_STR_OPEN
                 || !str.open().text().endsWith("\n")
                 || last < 0
-                || !body.substring(last + 1).isBlank()
                 || body.isBlank()) return List.of();
         String line = firstNonBlankLine(body);
         String indent = line.substring(0, line.length() - line.stripLeading().length());
         int base = str.open().end();
         List<Edit> edits = new ArrayList<>();
         if (pre != null) edits.add(new Edit(base, base, indent + pre + "\n\n"));
-        if (post != null) edits.add(new Edit(base + last + 1, base + last + 1, "\n" + indent + post + "\n"));
+        if (post == null) return edits;
+        if (body.substring(last + 1).isBlank()) {
+            edits.add(new Edit(base + last + 1, base + last + 1, "\n" + indent + post + "\n"));
+        } else {
+            int end = base + body.stripTrailing().length();
+            edits.add(new Edit(end, base + body.length(), "\n\n" + indent + post + "\n" + lineIndent(src, attr)));
+        }
         return edits;
+    }
+
+    /** The indentation of the line that holds {@code offset}. */
+    private static String lineIndent(String src, int offset) {
+        int line = src.lastIndexOf('\n', offset) + 1;
+        int i = line;
+        while (src.charAt(i) == ' ' || src.charAt(i) == '\t') i++;
+        return src.substring(line, i);
     }
 
     /** Turns a one-line string into an indented one, with the calls added around its line. */
@@ -744,10 +758,7 @@ final class Packaging {
         if (body.isBlank()
                 || str.open().type() != TokenType.IND_STR_OPEN && (body.indexOf('\\') >= 0 || body.contains("''")))
             return List.of();
-        int line = src.lastIndexOf('\n', attr) + 1;
-        int i = line;
-        while (src.charAt(i) == ' ' || src.charAt(i) == '\t') i++;
-        String outer = src.substring(line, i);
+        String outer = lineIndent(src, attr);
         String inner = outer + "  ";
         String text = "''\n"
                 + inner + (runs(body, pre) ? "" : pre + "\n\n")
