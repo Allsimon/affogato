@@ -1,6 +1,6 @@
 package org.affogato.parser;
 
-import static org.affogato.parser.TokenType.*;
+import static org.affogato.parser.Lexeme.Kind.*;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Classifies the source by lexing alone, so that it survives syntax errors; a lexing error ends it. */
+/** Classifies the source by its lexemes alone, so that it survives syntax errors; a lexing error ends it. */
 public final class Highlighter {
     public enum Kind {
         KEYWORD,
@@ -33,7 +33,17 @@ public final class Highlighter {
 
     public record Span(int start, int end, Kind kind) {}
 
-    private static final Set<TokenType> KEYWORDS = Set.of(IF, THEN, ELSE, ASSERT, WITH, LET, IN, REC, INHERIT, OR_KW);
+    private static final Set<Lexeme.Kind> KEYWORDS = Set.of(
+            Lexeme.Kind.IF,
+            Lexeme.Kind.THEN,
+            Lexeme.Kind.ELSE,
+            Lexeme.Kind.ASSERT,
+            Lexeme.Kind.WITH,
+            Lexeme.Kind.LET,
+            Lexeme.Kind.IN,
+            Lexeme.Kind.REC,
+            Lexeme.Kind.INHERIT,
+            Lexeme.Kind.OR_KW);
     private static final Set<String> CONSTANTS = Set.of("true", "false", "null");
     private static final Set<String> BUILTINS = Set.of(
             "abort",
@@ -56,166 +66,151 @@ public final class Highlighter {
             "throw",
             "toString");
 
+    private enum Mode {
+        CODE,
+        STRING,
+        IND_STRING,
+        PATH
+    }
+
+    /** {@code braces} tells, for each brace open in a CODE frame, whether it is a {@code ${}. */
+    private record Frame(Mode mode, boolean interpolation, Deque<Boolean> braces) {}
+
     private final String src;
-    private final Lexer lexer;
     private final List<Span> spans = new ArrayList<>();
     /** The tokens outside string literals, a string standing as its STR_OPEN, for the classification by neighbours. */
-    private final List<Token> tokens = new ArrayList<>();
+    private final List<Lexeme> tokens = new ArrayList<>();
 
     private final List<Kind> kinds = new ArrayList<>();
 
     private Highlighter(String src) {
         this.src = src;
-        this.lexer = new Lexer(src);
     }
 
     /** The classified spans of {@code src}, sorted and disjoint; text in none of them is plain. */
     public static List<Span> highlight(String src) {
+        return highlight(src, Tokenizer.tokenize(src));
+    }
+
+    /** As {@link #highlight(String)}, from the lexemes {@link Tokenizer#tokenize} gave for {@code src}. */
+    public static List<Span> highlight(String src, List<Lexeme> lexemes) {
         Highlighter h = new Highlighter(src);
-        try {
-            h.code(false);
-        } catch (ParseException e) {
-            // The spans so far stand.
-        }
+        h.walk(lexemes);
         h.classify();
         return h.merged();
     }
 
-    /** Lexes code up to the end, or in an interpolation up to its closing brace. */
-    private void code(boolean interpolation) {
-        Deque<Boolean> braces = new ArrayDeque<>();
-        while (true) {
-            int before = lexer.pos();
-            Token t = lexer.next();
-            comments(before, t.start());
-            switch (t.type()) {
-                case EOF -> {
-                    return;
+    /**
+     * Classifies the lexemes up to the first error {@link Lexer} would raise, where the tokenizer recovers instead: a
+     * bad character, the trailing slash it splits off a path, or the rest of an unterminated string.
+     */
+    private void walk(List<Lexeme> lexemes) {
+        Deque<Frame> frames = new ArrayDeque<>();
+        frames.push(new Frame(Mode.CODE, false, new ArrayDeque<>()));
+        List<Lexeme> comments = new ArrayList<>();
+        for (int i = 0; i < lexemes.size(); i++) {
+            Lexeme l = lexemes.get(i);
+            Frame f = frames.peek();
+            if (f.mode() == Mode.PATH && l.kind() != Lexeme.Kind.PATH_TEXT && l.kind() != Lexeme.Kind.DOLLAR_CURLY) {
+                frames.pop();
+                f = frames.peek();
+            }
+            switch (f.mode()) {
+                case CODE -> {
+                    switch (l.kind()) {
+                        case WHITESPACE -> {}
+                        case COMMENT -> comments.add(l);
+                        case BAD_CHARACTER -> {
+                            int last = tokens.size() - 1;
+                            if (last >= 0
+                                    && src.startsWith("/", l.start())
+                                    && l.end() == l.start() + 1
+                                    && tokens.get(last).end() == l.start()
+                                    && (type(last) == Lexeme.Kind.PATH || type(last) == Lexeme.Kind.HPATH)) {
+                                tokens.remove(last);
+                                kinds.remove(last);
+                            }
+                            return;
+                        }
+                        default -> {
+                            for (Lexeme c : comments) spans.add(new Span(c.start(), c.end(), Kind.COMMENT));
+                            comments.clear();
+                            token(l, f, frames, i + 1 < lexemes.size() ? lexemes.get(i + 1) : null);
+                        }
+                    }
                 }
-                case STR_OPEN -> {
-                    add(t, Kind.STRING);
-                    string(t);
+                case STRING, IND_STRING -> {
+                    switch (l.kind()) {
+                        case STR_TEXT -> {
+                            boolean rest = l.end() == src.length()
+                                    && (f.mode() == Mode.STRING || src.startsWith("\'\'", l.start()));
+                            if (rest) return;
+                            spans.add(new Span(l.start(), l.end(), Kind.STRING));
+                        }
+                        case STR_ESCAPE -> spans.add(new Span(l.start(), l.end(), Kind.ESCAPE));
+                        case DOLLAR_CURLY -> {
+                            spans.add(new Span(l.start(), l.end(), Kind.INTERP));
+                            frames.push(new Frame(Mode.CODE, true, new ArrayDeque<>()));
+                        }
+                        default -> {
+                            spans.add(new Span(l.start(), l.end(), Kind.STRING));
+                            frames.pop();
+                        }
+                    }
                 }
-                case IND_STR_OPEN -> {
-                    add(t, Kind.STRING);
-                    indString(t);
+                case PATH -> {
+                    if (l.kind() == Lexeme.Kind.PATH_TEXT) {
+                        spans.add(new Span(l.start(), l.end(), Kind.PATH));
+                    } else {
+                        spans.add(new Span(l.start(), l.end(), Kind.INTERP));
+                        frames.push(new Frame(Mode.CODE, true, new ArrayDeque<>()));
+                    }
                 }
-                case LBRACE -> {
-                    braces.push(false);
-                    add(t, null);
-                }
-                case DOLLAR_CURLY -> {
-                    braces.push(true);
+            }
+        }
+        for (Lexeme c : comments) spans.add(new Span(c.start(), c.end(), Kind.COMMENT));
+    }
+
+    private void token(Lexeme t, Frame f, Deque<Frame> frames, Lexeme next) {
+        switch (t.kind()) {
+            case STR_OPEN, IND_STR_OPEN -> {
+                add(t, Kind.STRING);
+                spans.add(new Span(t.start(), t.end(), Kind.STRING));
+                frames.push(new Frame(
+                        t.kind() == Lexeme.Kind.STR_OPEN ? Mode.STRING : Mode.IND_STRING, false, new ArrayDeque<>()));
+            }
+            case LBRACE -> {
+                f.braces().push(false);
+                add(t, null);
+            }
+            case DOLLAR_CURLY -> {
+                f.braces().push(true);
+                add(t, Kind.INTERP);
+            }
+            case RBRACE -> {
+                if (f.braces().isEmpty() && f.interpolation()) {
                     add(t, Kind.INTERP);
+                    frames.pop();
+                } else {
+                    add(t, !f.braces().isEmpty() && f.braces().pop() ? Kind.INTERP : null);
                 }
-                case RBRACE -> {
-                    if (braces.isEmpty() && interpolation) {
-                        add(t, Kind.INTERP);
-                        return;
-                    }
-                    add(t, !braces.isEmpty() && braces.pop() ? Kind.INTERP : null);
-                }
-                case PATH, HPATH -> {
-                    add(t, null);
-                    if (t.interp()) path();
-                }
-                default -> add(t, null);
             }
+            case PATH, HPATH -> {
+                add(t, null);
+                if (next != null && next.kind() == Lexeme.Kind.DOLLAR_CURLY && next.start() == t.end())
+                    frames.push(new Frame(Mode.PATH, false, null));
+            }
+            default -> add(t, null);
         }
     }
 
-    private void string(Token open) {
-        spans.add(new Span(open.start(), open.end(), Kind.STRING));
-        while (true) {
-            int start = lexer.pos();
-            Lexer.Part part = lexer.stringPart();
-            int end = lexer.pos();
-            switch (part.kind()) {
-                case LIT -> {
-                    for (int i = start; i < end; ) {
-                        int next = src.charAt(i) == '\\' ? Math.min(i + 2, end) : i + 1;
-                        spans.add(new Span(i, next, next - i == 2 ? Kind.ESCAPE : Kind.STRING));
-                        i = next;
-                    }
-                }
-                case INTERP -> {
-                    spans.add(new Span(end - 2, end, Kind.INTERP));
-                    code(true);
-                }
-                case END -> {
-                    spans.add(new Span(end - 1, end, Kind.STRING));
-                    return;
-                }
-            }
-        }
-    }
-
-    private void indString(Token open) {
-        spans.add(new Span(open.start(), open.end(), Kind.STRING));
-        while (true) {
-            int start = lexer.pos();
-            Lexer.Part part = lexer.indStringPart();
-            int end = lexer.pos();
-            switch (part.kind()) {
-                case LIT ->
-                    spans.add(
-                            new Span(start, end, part.hasIndentation() || end - start < 3 ? Kind.STRING : Kind.ESCAPE));
-                case INTERP -> {
-                    spans.add(new Span(end - 2, end, Kind.INTERP));
-                    code(true);
-                }
-                case END -> {
-                    spans.add(new Span(end - 2, end, Kind.STRING));
-                    return;
-                }
-            }
-        }
-    }
-
-    /** The rest of a path after its head, which an interpolation follows. */
-    private void path() {
-        while (true) {
-            int start = lexer.pos();
-            Lexer.Part part = lexer.pathPart();
-            int end = lexer.pos();
-            switch (part.kind()) {
-                case LIT -> spans.add(new Span(start, end, Kind.PATH));
-                case INTERP -> {
-                    spans.add(new Span(end - 2, end, Kind.INTERP));
-                    code(true);
-                }
-                case END -> {
-                    return;
-                }
-            }
-        }
-    }
-
-    private void comments(int from, int to) {
-        int i = from;
-        while (i < to) {
-            if (src.charAt(i) == '#') {
-                int end = i;
-                while (end < to && src.charAt(end) != '\n' && src.charAt(end) != '\r') end++;
-                spans.add(new Span(i, end, Kind.COMMENT));
-                i = end;
-            } else if (src.startsWith("/*", i)) {
-                int end = src.indexOf("*/", i + 2) + 2;
-                spans.add(new Span(i, end, Kind.COMMENT));
-                i = end;
-            } else {
-                i++;
-            }
-        }
-    }
-
-    private void add(Token t, Kind kind) {
+    private void add(Lexeme t, Kind kind) {
         tokens.add(t);
         kinds.add(kind);
     }
 
-    private TokenType type(int i) {
-        return i >= 0 && i < tokens.size() ? tokens.get(i).type() : EOF;
+    private Lexeme.Kind type(int i) {
+        return i >= 0 && i < tokens.size() ? tokens.get(i).kind() : null;
     }
 
     private void classify() {
@@ -232,9 +227,9 @@ public final class Highlighter {
             }
         }
         for (int i = 0; i < tokens.size(); i++) {
-            Token t = tokens.get(i);
-            if (kinds.get(i) == null) kinds.set(i, kind(t, type(i - 1) == DOT));
-            if (kinds.get(i) != null && t.type() != STR_OPEN && t.type() != IND_STR_OPEN)
+            Lexeme t = tokens.get(i);
+            if (kinds.get(i) == null) kinds.set(i, kind(t, type(i - 1) == Lexeme.Kind.DOT));
+            if (kinds.get(i) != null && t.kind() != Lexeme.Kind.STR_OPEN && t.kind() != Lexeme.Kind.IND_STR_OPEN)
                 spans.add(new Span(t.start(), t.end(), kinds.get(i)));
         }
     }
@@ -245,12 +240,12 @@ public final class Highlighter {
         return BUILTINS.contains(name) ? Kind.BUILTIN : null;
     }
 
-    private static Kind kind(Token t, boolean selected) {
-        return switch (t.type()) {
-            case ID -> selected ? null : nameKind(t.text());
+    private Kind kind(Lexeme t, boolean selected) {
+        return switch (t.kind()) {
+            case ID -> selected ? null : nameKind(src.substring(t.start(), t.end()));
             case INT, FLOAT -> Kind.NUMBER;
             case PATH, HPATH, SPATH, URI -> Kind.PATH;
-            default -> KEYWORDS.contains(t.type()) ? Kind.KEYWORD : Kind.OPERATOR;
+            default -> KEYWORDS.contains(t.kind()) ? Kind.KEYWORD : Kind.OPERATOR;
         };
     }
 
@@ -278,7 +273,7 @@ public final class Highlighter {
     private void formals(int close) {
         int depth = 0;
         for (int i = close; i >= 0; i--) {
-            TokenType t = type(i);
+            Lexeme.Kind t = type(i);
             if (t == RBRACE) depth++;
             if (t == LBRACE || t == DOLLAR_CURLY) depth--;
             if (depth == 0) return;
