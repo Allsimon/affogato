@@ -76,9 +76,12 @@ public final class Linter {
      * @throws ParseException if {@code src} is not valid Nix
      */
     public static String fix(String src, Set<Rule> rules) {
-        Parser.parse(src);
+        Node root = Parser.parseSyntax(src);
         for (int round = 0; round < MAX_ROUNDS; round++) {
-            List<Diagnostic> found = lint(src, rules);
+            List<Diagnostic> found = round == 0 ? lint(src, root, rules) : lint(src, rules);
+            if (round == 0 && !found.isEmpty() && found.getFirst().rule() == Rule.SYNTAX_ERROR)
+                throw new ParseException(
+                        found.getFirst().message(), found.getFirst().start());
             if (!found.isEmpty() && found.getFirst().rule() == Rule.SYNTAX_ERROR) {
                 throw new IllegalStateException(
                         "fixes made invalid code: " + found.getFirst().message() + "\n" + src);
