@@ -31,7 +31,7 @@ public final class Quotes {
         Expr expr;
         try {
             syntax = Parser.parseSyntax(src);
-            expr = Parser.parse(src);
+            expr = Parser.lower(syntax);
         } catch (ParseException e) {
             return null;
         }
