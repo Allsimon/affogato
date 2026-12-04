@@ -263,8 +263,12 @@ public final class Packages {
 
     /** @throws org.affogato.parser.ParseException when {@code src} does not parse */
     public static List<Package> find(String src) {
-        Node root = Parser.parseSyntax(src);
-        Parser.parse(src);
+        return find(src, Parser.parseSyntax(src));
+    }
+
+    /** As {@link #find(String)}, on {@code root}, the tree {@link Parser#parseSyntax} gave for {@code src}. */
+    public static List<Package> find(String src, Node root) {
+        Parser.lower(root);
         return new Packages(src, new Scope(root)).find();
     }
 
