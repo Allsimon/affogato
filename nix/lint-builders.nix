@@ -32,10 +32,18 @@ let
     buildDotnetModule = pkgs.buildDotnetModule (base // { nugetDeps = null; });
     buildDunePackage = pkgs.ocamlPackages.buildDunePackage base;
     buildGoModule = pkgs.buildGoModule (base // { vendorHash = null; });
-    buildHomeAssistantComponent = pkgs.buildHomeAssistantComponent (base // { owner = "probe"; domain = "probe"; });
+    buildHomeAssistantComponent = pkgs.buildHomeAssistantComponent (
+      base
+      // {
+        owner = "probe";
+        domain = "probe";
+      }
+    );
     buildMavenPackage = pkgs.maven.buildMavenPackage (base // { mvnHash = ""; });
     buildNpmPackage = pkgs.buildNpmPackage (base // { npmDepsHash = ""; });
-    buildPythonApplication = pkgs.python3Packages.buildPythonApplication (base // { pyproject = true; });
+    buildPythonApplication = pkgs.python3Packages.buildPythonApplication (
+      base // { pyproject = true; }
+    );
     buildPythonPackage = pkgs.python3Packages.buildPythonPackage (base // { pyproject = true; });
     buildRustPackage = pkgs.rustPlatform.buildRustPackage (base // { cargoHash = ""; });
   };
@@ -44,10 +52,16 @@ let
     __structuredAttrs = drv.__structuredAttrs or false;
   }) probes;
 
-  show = v: "strictDeps ${lib.boolToString v.strictDeps}, __structuredAttrs ${lib.boolToString v.__structuredAttrs}";
+  show =
+    v:
+    "strictDeps ${lib.boolToString v.strictDeps}, __structuredAttrs ${lib.boolToString v.__structuredAttrs}";
   problems =
-    map (n: "${n}: builders.txt has no row for it") (lib.attrNames (removeAttrs actual (lib.attrNames table)))
-    ++ map (n: "${n}: no probe in nix/lint-builders.nix") (lib.attrNames (removeAttrs table (lib.attrNames actual)))
+    map (n: "${n}: builders.txt has no row for it") (
+      lib.attrNames (removeAttrs actual (lib.attrNames table))
+    )
+    ++ map (n: "${n}: no probe in nix/lint-builders.nix") (
+      lib.attrNames (removeAttrs table (lib.attrNames actual))
+    )
     ++ lib.concatMap (
       n:
       lib.optional (
