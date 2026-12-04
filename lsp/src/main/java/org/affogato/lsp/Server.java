@@ -85,7 +85,7 @@ public final class Server {
         }
 
         /** The packages {@link Packages#find} sees, none if the text does not parse. */
-        List<Packages.Package> packages() {
+        synchronized List<Packages.Package> packages() {
             if (packages == null) {
                 try {
                     packages = syntax() == null ? List.of() : Packages.find(text, syntax);
@@ -1231,7 +1231,8 @@ public final class Server {
         Document document = documents.get(uri);
         String file = path(uri);
         if (document == null || file == null) throw new IllegalArgumentException("not an open file: " + uri);
-        List<Packages.Package> packages = Packages.find(document.text());
+        List<Packages.Package> packages =
+                document.syntax() == null ? Packages.find(document.text()) : document.packages();
         if (index < 0 || index >= packages.size()) throw new IllegalArgumentException("no package " + index);
         Packages.Package p = packages.get(index.intValue());
         String name = p.name() != null ? p.name() : "the package";
