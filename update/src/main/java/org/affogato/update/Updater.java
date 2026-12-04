@@ -475,10 +475,18 @@ public final class Updater implements Updates {
     @Override
     public Runnable newer(String file, String text, int index, Consumer<String> done, Consumer<String> failed) {
         return background(
-                () -> cachedNewer(Packages.find(text).get(index)),
-                n -> done.accept(n == null ? null : n.version()),
-                failed);
+                () -> cachedNewer(scanned(text).get(index)), n -> done.accept(n == null ? null : n.version()), failed);
     }
+
+    /** The packages of the text {@link #newer} was last asked about, as it asks once for each of them. */
+    private synchronized List<Package> scanned(String text) {
+        if (scanned == null || !scanned.text().equals(text)) scanned = new Scanned(text, Packages.find(text));
+        return scanned.packages();
+    }
+
+    private record Scanned(String text, List<Package> packages) {}
+
+    private Scanned scanned;
 
     /** {@link #newer(Package)}, kept a while, so that editors may ask for each package as they show it. */
     public Newer cachedNewer(Package p) throws IOException, InterruptedException {

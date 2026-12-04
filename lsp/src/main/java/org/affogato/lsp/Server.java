@@ -57,6 +57,7 @@ public final class Server {
         private ParseException syntaxError;
         private Set<Rule> lintedRules;
         private List<Diagnostic> lint;
+        private List<Packages.Package> packages;
 
         private Document(String text, boolean open) {
             this.text = text;
@@ -76,6 +77,18 @@ public final class Server {
 
         List<Highlighter.Span> highlight() {
             return lexemes == null ? Highlighter.highlight(text) : Highlighter.highlight(text, lexemes);
+        }
+
+        /** The packages {@link Packages#find} sees, none if the text does not parse. */
+        List<Packages.Package> packages() {
+            if (packages == null) {
+                try {
+                    packages = syntax() == null ? List.of() : Packages.find(text, syntax);
+                } catch (RuntimeException e) {
+                    packages = List.of();
+                }
+            }
+            return packages;
         }
 
         /** The parser's tree, null if the text does not parse. */
@@ -614,7 +627,7 @@ public final class Server {
         }
         Map<String, String> newer = outdated.get(uri);
         if (newer != null && !newer.isEmpty()) {
-            for (Packages.Package p : packages(text)) {
+            for (Packages.Package p : document.packages()) {
                 String version = newer.get(key(p));
                 if (version == null) continue;
                 Map<String, Object> diagnostic = new LinkedHashMap<>();
@@ -628,14 +641,6 @@ public final class Server {
             }
         }
         return notification("textDocument/publishDiagnostics", Map.of("uri", uri, "diagnostics", diagnostics));
-    }
-
-    private static List<Packages.Package> packages(String text) {
-        try {
-            return Packages.find(text);
-        } catch (RuntimeException e) {
-            return List.of();
-        }
     }
 
     /** What a package is, whatever its index: its first source and its version, which an update changes. */
@@ -666,7 +671,7 @@ public final class Server {
         String file = path(uri);
         if (document == null || file == null) return;
         String text = document.text();
-        List<Packages.Package> packages = packages(text);
+        List<Packages.Package> packages = document.packages();
         Map<String, String> found = Collections.synchronizedMap(new HashMap<>());
         outdated.put(uri, found);
         for (int i = 0; i < packages.size(); i++) {
@@ -1108,7 +1113,7 @@ public final class Server {
             }
         }
         if (only != null && !kindIn("quickfix", only) && !kindIn("refactor.rewrite", only)) return actions;
-        if (updates != null) update(actions, uri, document.text(), start, end, outdated.get(uri), params);
+        if (updates != null) update(actions, uri, document.packages(), start, end, outdated.get(uri), params);
         Analysis analysis = analysis(params);
         for (Analysis.Rewrite rewrite : analysis.bindings(start, document.syntax()))
             rewrite(actions, uri, lines, rewrite);
@@ -1158,12 +1163,11 @@ public final class Server {
     private static void update(
             List<Object> actions,
             String uri,
-            String text,
+            List<Packages.Package> packages,
             int offset,
             int end,
             Map<String, String> outdated,
             Map<?, ?> params) {
-        List<Packages.Package> packages = packages(text);
         for (int i = 0; i < packages.size(); i++) {
             Packages.Package p = packages.get(i);
             if (end < p.start() || offset > p.end()) continue;
