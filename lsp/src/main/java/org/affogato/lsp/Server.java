@@ -46,12 +46,18 @@ import org.affogato.parser.Tokenizer;
 
 /** A language server for Nix, speaking JSON-RPC with {@code Content-Length} framing, as the protocol has it. */
 public final class Server {
+    /**
+     * A text and what is derived from it, each made on first use: a change that a later one replaces before any request
+     * reads it costs nothing. The evaluator's thread reads them too.
+     */
     private static final class Document {
         private final String text;
-        private final Lines lines;
-        private final SyntaxTree tree;
-        /** The lexemes of an open document, for its semantic tokens; null for the other files of the workspace. */
-        private final List<Lexeme> lexemes;
+        /** Whether to keep the lexemes, for semantic tokens; not for the other files of the workspace. */
+        private final boolean open;
+
+        private Lines lines;
+        private SyntaxTree tree;
+        private List<Lexeme> lexemes;
 
         private Syntax.Node syntax;
         private ParseException syntaxError;
@@ -61,10 +67,7 @@ public final class Server {
 
         private Document(String text, boolean open) {
             this.text = text;
-            this.lines = new Lines(text);
-            List<Lexeme> lexemes = Tokenizer.tokenize(text);
-            this.tree = SyntaxTree.parse(text, lexemes);
-            this.lexemes = open ? lexemes : null;
+            this.open = open;
         }
 
         static Document of(String text) {
@@ -75,8 +78,10 @@ public final class Server {
             return new Document(text, true);
         }
 
-        List<Highlighter.Span> highlight() {
-            return lexemes == null ? Highlighter.highlight(text) : Highlighter.highlight(text, lexemes);
+        synchronized List<Highlighter.Span> highlight() {
+            if (!open) return Highlighter.highlight(text);
+            tree();
+            return Highlighter.highlight(text, lexemes);
         }
 
         /** The packages {@link Packages#find} sees, none if the text does not parse. */
@@ -92,7 +97,7 @@ public final class Server {
         }
 
         /** The parser's tree, null if the text does not parse. */
-        Syntax.Node syntax() {
+        synchronized Syntax.Node syntax() {
             if (syntax == null && syntaxError == null) {
                 try {
                     syntax = Parser.parseSyntax(text);
@@ -107,16 +112,22 @@ public final class Server {
             return text;
         }
 
-        Lines lines() {
+        synchronized Lines lines() {
+            if (lines == null) lines = new Lines(text);
             return lines;
         }
 
-        SyntaxTree tree() {
+        synchronized SyntaxTree tree() {
+            if (tree == null) {
+                List<Lexeme> lexemes = Tokenizer.tokenize(text);
+                tree = SyntaxTree.parse(text, lexemes);
+                if (open) this.lexemes = lexemes;
+            }
             return tree;
         }
 
         /** The linter's findings, kept until the rules change. */
-        List<Diagnostic> lint(Set<Rule> rules) {
+        synchronized List<Diagnostic> lint(Set<Rule> rules) {
             if (lint == null || !rules.equals(lintedRules)) {
                 lint = syntax() != null ? Linter.lint(text, syntax, rules) : Linter.syntaxError(text, syntaxError);
                 lintedRules = EnumSet.copyOf(rules);
