@@ -35,11 +35,13 @@ class UpdateCommandTest {
         boolean cancelled;
         final List<Integer> checked = new ArrayList<>();
         Consumer<String> newer;
+        Runnable beforeCheck = () -> {};
         List<String> roots;
         Consumer<WorkspaceUpdate> updated;
 
         @Override
         public Runnable newer(String file, String text, int index, Consumer<String> done, Consumer<String> failed) {
+            beforeCheck.run();
             checked.add(index);
             newer = done;
             return () -> {};
@@ -111,10 +113,12 @@ class UpdateCommandTest {
                 "{\"jsonrpc\":\"2.0\",\"id\":" + (++id) + ",\"method\":\"" + method + "\",\"params\":" + params + "}"));
     }
 
+    /** Opens {@code text}, then forgets the diagnostics the server sent for it. */
     private void open(String text) {
         notify(
                 "textDocument/didOpen",
                 "{\"textDocument\":{\"uri\":\"" + URI + "\",\"text\":" + Json.write(text) + "}}");
+        sent.clear();
     }
 
     private void notify(String method, String params) {
@@ -408,6 +412,17 @@ class UpdateCommandTest {
                 .containsEntry("title", "Update hello to 1.3")
                 .containsEntry("isPreferred", true)
                 .containsEntry("diagnostics", List.of(diagnostic));
+    }
+
+    @Test
+    void publishesTheDiagnosticsOfAnOpenedFileBeforeCheckingForUpdates() {
+        List<Map<String, Object>> before = new ArrayList<>();
+        updates.beforeCheck = () -> before.addAll(sent);
+
+        open(PACKAGE);
+
+        assertThat(updates.checked).containsExactly(0);
+        assertThat(before).anyMatch(m -> "textDocument/publishDiagnostics".equals(m.get("method")));
     }
 
     @Test

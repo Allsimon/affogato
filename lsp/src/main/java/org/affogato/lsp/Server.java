@@ -398,6 +398,10 @@ public final class Server {
             case "textDocument/didOpen" -> {
                 Map<?, ?> document = (Map<?, ?>) params.get("textDocument");
                 open((String) document.get("uri"), (String) document.get("text"), out);
+                if (updates != null && checkUpdates) {
+                    out.forEach(send);
+                    out.clear();
+                }
                 checkUpdates((String) document.get("uri"));
                 yield null;
             }
