@@ -694,7 +694,10 @@ public final class Server {
 
     private String formatted(Document document, Map<?, ?> params) {
         try {
-            return Formatter.format(document.text(), width, indent(params), strict);
+            Syntax.Node root = document.syntax();
+            return root == null
+                    ? Formatter.format(document.text(), width, indent(params), strict)
+                    : Formatter.format(document.text(), root, width, indent(params), strict);
         } catch (RuntimeException e) {
             return null;
         }
@@ -718,7 +721,9 @@ public final class Server {
         Map<?, ?> range = (Map<?, ?>) params.get("range");
         int start = document.lines().offset((Map<?, ?>) range.get("start"));
         int end = document.lines().offset((Map<?, ?>) range.get("end"));
-        Analysis.Rewrite rewrite = Analysis.formatRange(document.text(), start, end, width, indent(params), strict);
+        String formatted = formatted(document, params);
+        if (formatted == null) return null;
+        Analysis.Rewrite rewrite = Analysis.formatRange(document.text(), document.tree(), formatted, start, end);
         if (rewrite == null) return null;
         if (rewrite.text().equals(document.text().substring(rewrite.start(), rewrite.end()))) return List.of();
         return List.of(

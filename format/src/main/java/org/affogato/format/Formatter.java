@@ -3,6 +3,7 @@ package org.affogato.format;
 import java.util.List;
 import org.affogato.parser.ParseException;
 import org.affogato.parser.Parser;
+import org.affogato.parser.Syntax;
 
 /** Formats Nix code as nixfmt does. */
 public final class Formatter {
@@ -22,16 +23,26 @@ public final class Formatter {
      * @throws ParseException if {@code src} is not valid Nix
      */
     public static String format(String src, int width, int indent, boolean strict) {
-        List<Doc.E> doc = pretty(src, strict);
+        return layout(src, pretty(Convert.file(src, Parser.parseSyntax(src), strict)), width, indent);
+    }
+
+    /** As {@link #format(String, int, int, boolean)}, on {@code root}, the tree {@link Parser#parseSyntax} gave. */
+    public static String format(String src, Syntax.Node root, int width, int indent, boolean strict) {
+        return layout(src, pretty(Convert.file(src, root, strict)), width, indent);
+    }
+
+    private static String layout(String src, List<Doc.E> doc, int width, int indent) {
         if (src.contains("/*nixfmt:disable*/")) doc = Doc.removeDisabled(doc);
         doc = Doc.fixup(doc);
         String out = Layout.layout(width, indent, doc);
         return endsWithEofRegion(doc) ? Convert.stripStart(out) : Convert.strip(out) + "\n";
     }
 
-    /** Apart from {@link #format}, so that the tree is garbage before {@link Doc#fixup}. */
-    private static List<Doc.E> pretty(String src, boolean strict) {
-        Tree.Whole whole = Convert.file(src, Parser.parseSyntax(src), strict);
+    /**
+     * Apart from {@link #layout}, so that {@code whole} is garbage before {@link Doc#fixup}; it takes no parser tree,
+     * which would stay reachable while {@link Pretty} runs.
+     */
+    private static List<Doc.E> pretty(Tree.Whole whole) {
         Tree.Expression expr = Tree.mapFirst(
                 new Tree.AnnMap() {
                     @Override

@@ -1282,8 +1282,15 @@ public final class Analysis {
         } catch (RuntimeException e) {
             return null;
         }
+        return formatRange(text, SyntaxTree.parse(text), formatted, start, end);
+    }
+
+    /**
+     * As {@link #formatRange(String, int, int, int, int, boolean)}, {@code tree} being the tree of {@code text} and
+     * {@code formatted} its formatting.
+     */
+    public static Rewrite formatRange(String text, SyntaxTree tree, String formatted, int start, int end) {
         end = Math.max(start, end);
-        SyntaxTree tree = SyntaxTree.parse(text);
         Node node = tree.at(start);
         while (node.parent() != null && node.end() < end) node = node.parent();
         Node binding = node;
