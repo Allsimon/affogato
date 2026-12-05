@@ -141,11 +141,14 @@ public final class Analysis {
         return root == null ? flake(evaluator, path) : project(evaluator, root);
     }
 
-    /** {@code evaluator}, or that of the locked flake the file at {@code path} is in, with the nixpkgs it pins. */
+    /**
+     * {@code evaluator}, or that of the locked flake or devenv project the file at {@code path} is in, with the nixpkgs
+     * it pins.
+     */
     private static Evaluator flake(Evaluator evaluator, String path) {
-        String root = FlakeLock.root(path);
-        String nixpkgs = root == null ? null : FlakeLock.nixpkgs(root);
-        return nixpkgs == null ? evaluator : evaluator.flake("flake:" + root, nixpkgs);
+        File lock = FlakeLock.lock(path);
+        String nixpkgs = lock == null ? null : FlakeLock.nixpkgs(lock);
+        return nixpkgs == null ? evaluator : evaluator.flake("flake:" + lock.getParent(), nixpkgs);
     }
 
     private static Evaluator project(Evaluator evaluator, String root) {
@@ -732,7 +735,14 @@ public final class Analysis {
         if (evaluator == null) return null;
         Node token = tree.at(offset);
         Node name = token.parent();
-        if (name != null && name.kind == NodeKind.VAR) return first(evaluator, name, candidates(tree, name));
+        if (name != null && name.kind == NodeKind.FORMAL && name.children().getFirst() == token) {
+            List<String> argument = packageArgument(tree, name, module);
+            return argument == null ? null : first(evaluator, name, List.of(argument));
+        }
+        if (name != null && name.kind == NodeKind.VAR) {
+            List<String> argument = packageArgument(tree, Scopes.resolve(tree.view(), tree.text(name), name), module);
+            return first(evaluator, name, argument != null ? List.of(argument) : candidates(tree, name));
+        }
         if (name == null || name.kind != NodeKind.ATTR_NAME) return null;
         Node attrPath = name.parent();
         if (attrPath == null || attrPath.kind != NodeKind.ATTR_PATH) return null;
@@ -778,9 +788,13 @@ public final class Analysis {
             if (text == null) return List.of();
             names.add(text);
         }
-        List<List<String>> bases = isModuleArgument(tree, Scopes.resolve(tree.view(), tree.text(base), base), module)
-                ? List.of(List.of(Evaluator.MODULE_ARGUMENTS, tree.text(base)))
-                : candidates(tree, base);
+        Node bound = Scopes.resolve(tree.view(), tree.text(base), base);
+        List<String> argument = packageArgument(tree, bound, module);
+        List<List<String>> bases = argument != null
+                ? List.of(argument)
+                : isModuleArgument(tree, bound, module)
+                        ? List.of(List.of(Evaluator.MODULE_ARGUMENTS, tree.text(base)))
+                        : candidates(tree, base);
         List<List<String>> candidates = new ArrayList<>();
         for (List<String> path : bases) {
             List<String> full = new ArrayList<>(path);
@@ -840,9 +854,41 @@ public final class Analysis {
     private static boolean isModule(SyntaxTree tree, Node lambda, boolean module) {
         if (lambda.parent() == null || lambda.parent().kind != null) return false;
         if (module) return true;
+        if (isPackageFunction(tree, lambda, false)) return false;
         for (Node formal : Scopes.definitions(tree.view(), lambda))
             if (Set.of("config", "lib", "pkgs", "modulesPath").contains(Scopes.name(tree.view(), formal))) return true;
         return false;
+    }
+
+    /**
+     * Whether {@code lambda} is a file for {@code callPackage}: the file, outside a devenv project, a function of a set
+     * without {@code ...}, {@code config}, {@code options} or {@code modulesPath}, whose body is not a set.
+     */
+    private static boolean isPackageFunction(SyntaxTree tree, Node lambda, boolean module) {
+        if (module || lambda.parent() == null || lambda.parent().kind != null) return false;
+        Node formals = null;
+        for (Node child : lambda.children()) if (child.kind == NodeKind.FORMALS) formals = child;
+        if (formals == null || unparen(parts(lambda).getLast()).kind == NodeKind.ATTR_SET) return false;
+        for (Node child : formals.children()) {
+            if (child.token == Lexeme.Kind.ELLIPSIS) return false;
+            if (child.kind == NodeKind.FORMAL
+                    && Set.of("config", "options", "modulesPath", "inputs").contains(Scopes.name(tree.view(), child)))
+                return false;
+        }
+        return true;
+    }
+
+    /** The path from nixpkgs that {@code callPackage} takes the argument {@code definition} from, or null. */
+    private static List<String> packageArgument(SyntaxTree tree, Node definition, boolean module) {
+        if (definition == null || definition.kind != NodeKind.FORMAL) return null;
+        String name = Scopes.name(tree.view(), definition);
+        Node lambda = definition.parent() == null ? null : definition.parent().parent();
+        return !name.equals("pkgs")
+                        && lambda != null
+                        && lambda.kind == NodeKind.LAMBDA
+                        && isPackageFunction(tree, lambda, module)
+                ? List.of(name)
+                : null;
     }
 
     /**

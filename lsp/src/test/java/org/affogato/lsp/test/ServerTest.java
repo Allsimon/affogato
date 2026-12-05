@@ -468,6 +468,23 @@ class ServerTest {
     }
 
     @Test
+    void describesTheArgumentsOfAPackage() {
+        server = new Server(new Nixpkgs());
+        open("{ lib, hello, mine }: lib.getExe hello mine\n");
+        Map<String, Object> hello = Map.of("uri", "file:///p/hello.nix", "range", range(2, 0, 2, 0));
+        assertThat(result("textDocument/definition", at(0, 8))).isEqualTo(hello);
+        assertThat(result("textDocument/definition", at(0, 34))).isEqualTo(hello);
+        assertThat(map(result("textDocument/hover", at(0, 34))))
+                .containsEntry("contents", Map.of("kind", "markdown", "value", "`hello` 2.12\n\nGreets\n\nhttps://h"))
+                .containsEntry("range", range(0, 33, 0, 38));
+        assertThat(result("textDocument/definition", at(0, 40)))
+                .isEqualTo(Map.of("uri", URI, "range", range(0, 14, 0, 18)));
+        open("{ config, lib, hello, ... }: lib.getExe hello\n");
+        assertThat(result("textDocument/definition", at(0, 41)))
+                .isEqualTo(Map.of("uri", URI, "range", range(0, 15, 0, 20)));
+    }
+
+    @Test
     void hintsTheVersionsOfPackages() {
         server = new Server(new Nixpkgs());
         open("{ pkgs, lib }: [ pkgs.hello pkgs.slow lib.inc pkgs.none ]\n");
@@ -913,6 +930,31 @@ class ServerTest {
                                 + dir.resolve("flake.lock") + "\")).nodes.\"nixpkgs_2\".locked) { }"));
         assertThat(nixpkgs.flake.asked).hasSize(2);
         assertThat(nixpkgs.asked).hasSize(1);
+    }
+
+    @Test
+    void takesTheNixpkgsADevenvLockPinsInTheFilesOutsideItsModules(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("devenv.nix"), "{ ... }: { }");
+        Files.writeString(dir.resolve("devenv.lock"), """
+            {"nodes": {
+              "root": {"inputs": {"nixpkgs": "nixpkgs"}},
+              "nixpkgs": {"locked": {"type": "github", "owner": "cachix", "repo": "devenv-nixpkgs"}}},
+             "root": "root", "version": 7}
+            """);
+        Nixpkgs nixpkgs = new Nixpkgs();
+        server = new Server(nixpkgs);
+        String text = "{ hello }: hel";
+        for (String file : List.of("package.nix", "devenv.nix")) {
+            String uri = dir.resolve(file).toUri().toString();
+            openFile(uri, text);
+            result("textDocument/completion", atIn(uri, text.length()));
+        }
+        assertThat(nixpkgs.flakes)
+                .isEqualTo(Map.of(
+                        "flake:" + dir,
+                        "import (builtins.fetchTree (builtins.fromJSON (builtins.readFile \""
+                                + dir.resolve("devenv.lock") + "\")).nodes.\"nixpkgs\".locked) { }"));
+        assertThat(nixpkgs.projects).containsOnlyKeys("devenv:" + dir);
     }
 
     @Test

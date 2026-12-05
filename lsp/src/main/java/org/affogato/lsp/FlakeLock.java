@@ -10,7 +10,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The nixpkgs the files of a locked flake take: the one its {@code flake.lock} pins. */
+/**
+ * The nixpkgs the files of a locked flake or devenv project take: the one its {@code flake.lock} or
+ * {@code devenv.lock}, of the same format, pins.
+ */
 final class FlakeLock {
     private static final String NIXPKGS = "nixpkgs";
 
@@ -21,28 +24,33 @@ final class FlakeLock {
     private FlakeLock() {}
 
     /**
-     * The folder of the nearest {@code flake.nix} above the file at {@code path}, when a {@code flake.lock} is beside
-     * it; else null.
+     * The lock of the file at {@code path}: the {@code flake.lock} beside the nearest {@code flake.nix} above it, or
+     * the {@code devenv.lock} of a nearer folder; null when that flake has no lock or there is none.
      */
-    static String root(String path) {
+    static File lock(String path) {
         if (path == null) return null;
-        for (File dir = new File(path).getParentFile(); dir != null; dir = dir.getParentFile())
-            if (new File(dir, "flake.nix").isFile()) return new File(dir, "flake.lock").isFile() ? dir.getPath() : null;
+        for (File dir = new File(path).getParentFile(); dir != null; dir = dir.getParentFile()) {
+            if (new File(dir, "flake.nix").isFile()) {
+                File lock = new File(dir, "flake.lock");
+                return lock.isFile() ? lock : null;
+            }
+            File devenv = new File(dir, "devenv.lock");
+            if (devenv.isFile()) return devenv;
+        }
         return null;
     }
 
     /**
-     * The expression of the nixpkgs of the locked flake at {@code root}: its input named {@code nixpkgs}, else its
-     * first from a nixpkgs repository; null when it has none or its lock is unreadable.
+     * The expression of the nixpkgs {@code lock} pins: its input named {@code nixpkgs}, else its first from a nixpkgs
+     * repository; null when it has none or is unreadable.
      */
-    static String nixpkgs(String root) {
-        File lock = new File(root, "flake.lock");
+    static String nixpkgs(File lock) {
         synchronized (read) {
-            Read cached = read.get(root);
+            Read cached = read.get(lock.getPath());
             if (cached != null && cached.modified() == lock.lastModified() && cached.length() == lock.length())
                 return cached.nixpkgs();
             String nixpkgs = expression(lock);
-            read.put(root, new Read(lock.lastModified(), lock.length(), nixpkgs));
+            read.put(lock.getPath(), new Read(lock.lastModified(), lock.length(), nixpkgs));
             return nixpkgs;
         }
     }
