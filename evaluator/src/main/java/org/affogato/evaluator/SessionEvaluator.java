@@ -37,6 +37,8 @@ public final class SessionEvaluator implements AutoCloseable {
     private static final String OPTIONS = "options.";
     /** Prefixes the option sets of each project, apart from the client's. */
     private static final String PROJECT = "project ";
+    /** Prefixes the nixpkgs of each flake, apart from the client's. */
+    private static final String FLAKE = NIXPKGS + " of ";
 
     private final Session session;
     private final String directory;
@@ -44,8 +46,9 @@ public final class SessionEvaluator implements AutoCloseable {
     private String expression;
     private Map<String, String> optionExpressions;
     private final Map<String, Map<String, String>> projects = new LinkedHashMap<>();
+    private final Map<String, String> flakes = new LinkedHashMap<>();
     private final Map<String, View> views = new HashMap<>();
-    private final View main = new View(null);
+    private final View main = new View(null, NIXPKGS);
 
     /**
      * Evaluates {@code expression} as nixpkgs, and each of {@code optionExpressions} as the options of an option set
@@ -135,12 +138,17 @@ public final class SessionEvaluator implements AutoCloseable {
             roots.put(OPTIONS + e.getKey(), new Session.Root(e.getValue(), true));
         projects.forEach((key, sets) ->
                 sets.forEach((name, e) -> roots.put(PROJECT + key + "/" + name, new Session.Root(e, true))));
+        flakes.forEach((key, e) -> roots.put(FLAKE + key, new Session.Root(e, false)));
         session.configure(roots, directory);
         prefetch();
     }
 
     private void prefetch() {
-        prefetched = List.of(names(NIXPKGS, List.of()), names(NIXPKGS, List.of("lib")));
+        List<CompletableFuture<List<String>>> futures = new ArrayList<>();
+        futures.add(names(NIXPKGS, List.of()));
+        futures.add(names(NIXPKGS, List.of("lib")));
+        for (String key : flakes.keySet()) futures.add(names(FLAKE + key, List.of()));
+        prefetched = futures;
     }
 
     private List<CompletableFuture<List<String>>> prefetched = List.of();
@@ -163,6 +171,7 @@ public final class SessionEvaluator implements AutoCloseable {
         String name = root.startsWith(Session.arguments(""))
                 ? root.substring(Session.arguments("").length())
                 : root;
+        if (name.startsWith(FLAKE)) return FLAKE + name.substring(name.lastIndexOf('/') + 1);
         if (name.startsWith(OPTIONS)) return "the " + name.substring(OPTIONS.length()) + " options";
         if (!name.startsWith(PROJECT)) return name;
         String project = name.substring(PROJECT.length(), name.lastIndexOf('/'));
@@ -288,12 +297,17 @@ public final class SessionEvaluator implements AutoCloseable {
         return List.copyOf(names);
     }
 
-    /** The client's option sets and nixpkgs when {@code key} is null, else those of the project {@code key}. */
+    /**
+     * The client's option sets and the nixpkgs of the root {@code nixpkgs} when {@code key} is null, else those of the
+     * project {@code key}.
+     */
     private final class View implements Evaluator {
         private final String key;
+        private final String nixpkgs;
 
-        View(String key) {
+        View(String key, String nixpkgs) {
             this.key = key;
+            this.nixpkgs = nixpkgs;
         }
 
         private List<String> optionRoots() {
@@ -307,7 +321,7 @@ public final class SessionEvaluator implements AutoCloseable {
         private <T> CompletableFuture<T> nixpkgs(
                 List<String> path, BiFunction<String, List<String>, CompletableFuture<T>> query) {
             List<String> roots = optionRoots();
-            if (key == null || roots.isEmpty()) return query.apply(NIXPKGS, path);
+            if (key == null || roots.isEmpty()) return query.apply(nixpkgs, path);
             List<String> pkgs = new ArrayList<>(path);
             pkgs.addFirst("pkgs");
             return query.apply(Session.arguments(roots.getFirst()), pkgs);
@@ -420,7 +434,18 @@ public final class SessionEvaluator implements AutoCloseable {
                     projects.put(key, Collections.unmodifiableMap(new LinkedHashMap<>(options)));
                     configureSession();
                 }
-                return views.computeIfAbsent(key, View::new);
+                return views.computeIfAbsent(key, k -> new View(k, NIXPKGS));
+            }
+        }
+
+        @Override
+        public Evaluator flake(String key, String expression) {
+            synchronized (SessionEvaluator.this) {
+                if (!expression.equals(flakes.get(key))) {
+                    flakes.put(key, expression);
+                    configureSession();
+                }
+                return views.computeIfAbsent(FLAKE + key, k -> new View(null, k));
             }
         }
 

@@ -61,6 +61,14 @@ public interface Evaluator {
     Evaluator project(String key, Map<String, String> options);
 
     /**
+     * The evaluator of a flake whose nixpkgs is {@code expression}, with this one's option sets, sharing its
+     * evaluation; this one when it cannot. The same {@code key} gives the same flake.
+     */
+    default Evaluator flake(String key, String expression) {
+        return this;
+    }
+
+    /**
      * The expression of the options of the devenv project at {@code root} as the devenv CLI gives it, or null when
      * there is none, so far.
      */

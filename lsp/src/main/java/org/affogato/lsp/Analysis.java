@@ -136,8 +136,16 @@ public final class Analysis {
 
     /** {@code evaluator}, or that of the devenv project the file at {@code path} is a module of. */
     public static Evaluator scoped(Evaluator evaluator, String path, Workspace workspace) {
-        String root = evaluator == null ? null : devenvRoot(path, workspace);
-        return root == null ? evaluator : project(evaluator, root);
+        if (evaluator == null) return null;
+        String root = devenvRoot(path, workspace);
+        return root == null ? flake(evaluator, path) : project(evaluator, root);
+    }
+
+    /** {@code evaluator}, or that of the locked flake the file at {@code path} is in, with the nixpkgs it pins. */
+    private static Evaluator flake(Evaluator evaluator, String path) {
+        String root = FlakeLock.root(path);
+        String nixpkgs = root == null ? null : FlakeLock.nixpkgs(root);
+        return nixpkgs == null ? evaluator : evaluator.flake("flake:" + root, nixpkgs);
     }
 
     private static Evaluator project(Evaluator evaluator, String root) {
@@ -159,7 +167,8 @@ public final class Analysis {
 
     /** The evaluator of this file: that of its devenv project when it is one of its modules, or null. */
     public Evaluator evaluator() {
-        if (scoped == null && evaluator != null) scoped = root() == null ? evaluator : project(evaluator, root());
+        if (scoped == null && evaluator != null)
+            scoped = root() == null ? flake(evaluator, path) : project(evaluator, root());
         return scoped;
     }
 
