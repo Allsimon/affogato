@@ -373,6 +373,16 @@ class ServerTest {
             return project;
         }
 
+        final Map<String, String> flakes = new LinkedHashMap<>();
+        Nixpkgs flake;
+
+        @Override
+        public Evaluator flake(String key, String expression) {
+            flakes.put(key, expression);
+            if (flake == null) flake = new Nixpkgs();
+            return flake;
+        }
+
         Progress progress;
 
         @Override
@@ -874,6 +884,35 @@ class ServerTest {
         nixpkgs.devenvOptions = null;
         result("textDocument/completion", atIn(uri, 33));
         assertThat(nixpkgs.projects.get(key)).isEmpty();
+    }
+
+    @Test
+    void takesTheNixpkgsALockedFlakePinsInItsFiles(@TempDir Path dir) throws Exception {
+        Files.writeString(dir.resolve("flake.nix"), "{ outputs = _: { }; }");
+        Files.writeString(dir.resolve("flake.lock"), """
+            {"nodes": {
+              "root": {"inputs": {"pkgs": ["utils", "nixpkgs"], "utils": "utils"}},
+              "utils": {"inputs": {"nixpkgs": "nixpkgs_2"}, "locked": {"type": "github", "repo": "utils"}},
+              "nixpkgs_2": {"locked": {"type": "github", "owner": "NixOS", "repo": "nixpkgs"}}},
+             "root": "root", "version": 7}
+            """);
+        Files.createDirectories(dir.resolve("sub/inner"));
+        Files.writeString(dir.resolve("sub/inner/flake.nix"), "{ outputs = _: { }; }");
+        Nixpkgs nixpkgs = new Nixpkgs();
+        server = new Server(nixpkgs);
+        String text = "{ pkgs, ... }: pkgs.hel";
+        for (String file : List.of("flake.nix", "sub/default.nix", "sub/inner/default.nix")) {
+            String uri = dir.resolve(file).toUri().toString();
+            openFile(uri, text);
+            result("textDocument/completion", atIn(uri, text.length()));
+        }
+        assertThat(nixpkgs.flakes)
+                .isEqualTo(Map.of(
+                        "flake:" + dir,
+                        "import (builtins.fetchTree (builtins.fromJSON (builtins.readFile \""
+                                + dir.resolve("flake.lock") + "\")).nodes.\"nixpkgs_2\".locked) { }"));
+        assertThat(nixpkgs.flake.asked).hasSize(2);
+        assertThat(nixpkgs.asked).hasSize(1);
     }
 
     @Test
