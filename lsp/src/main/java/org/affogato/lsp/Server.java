@@ -1013,23 +1013,24 @@ public final class Server {
     }
 
     private Object symbols(Document document) {
-        return symbols(document, document.tree().root());
+        SyntaxTree tree = document.tree();
+        return symbols(tree, document.lines(), tree.root());
     }
 
-    private List<Object> symbols(Document document, Node node) {
+    private static List<Object> symbols(SyntaxTree tree, Lines lines, Node node) {
         List<Object> symbols = new ArrayList<>();
         for (Node child : node.children()) {
             if (child.kind != NodeKind.BINDING) {
-                symbols.addAll(symbols(document, child));
+                symbols.addAll(symbols(tree, lines, child));
                 continue;
             }
             Node path = child.children().getFirst();
             Map<String, Object> symbol = new LinkedHashMap<>();
-            symbol.put("name", document.tree().text(path));
+            symbol.put("name", tree.text(path));
             symbol.put("kind", 8L);
-            symbol.put("range", document.lines().range(child.start(), child.end()));
-            symbol.put("selectionRange", document.lines().range(path.start(), path.end()));
-            symbol.put("children", symbols(document, child));
+            symbol.put("range", lines.range(child.start(), child.end()));
+            symbol.put("selectionRange", lines.range(path.start(), path.end()));
+            symbol.put("children", symbols(tree, lines, child));
             symbols.add(symbol);
         }
         return symbols;
@@ -1037,17 +1038,17 @@ public final class Server {
 
     private Object folding(Document document) {
         List<Object> ranges = new ArrayList<>();
-        fold(document, document.tree().root(), ranges);
+        fold(document.lines(), document.tree().root(), ranges);
         return ranges;
     }
 
-    private void fold(Document document, Node node, List<Object> ranges) {
+    private static void fold(Lines lines, Node node, List<Object> ranges) {
         if (node.kind != null && FOLDED.contains(node.kind)) {
-            int start = document.lines().line(node.start());
-            int end = document.lines().line(node.end());
+            int start = lines.line(node.start());
+            int end = lines.line(node.end());
             if (start < end) ranges.add(Map.of("startLine", (long) start, "endLine", (long) end));
         }
-        for (Node child : node.children()) fold(document, child, ranges);
+        for (Node child : node.children()) fold(lines, child, ranges);
     }
 
     /** For each position, the token there inside each node that holds it and spans more. */
@@ -1371,6 +1372,7 @@ public final class Server {
     private static List<Long> semanticTokens(Document document) {
         List<Long> data = new ArrayList<>();
         String text = document.text();
+        Lines lines = document.lines();
         int previousLine = 0;
         int previousStart = 0;
         for (Highlighter.Span span : document.highlight()) {
@@ -1379,8 +1381,8 @@ public final class Server {
                 int lineEnd = text.indexOf('\n', start);
                 int end = lineEnd < 0 || lineEnd >= span.end() ? span.end() : lineEnd;
                 if (end > start) {
-                    int line = document.lines().line(start);
-                    int column = document.lines().column(start);
+                    int line = lines.line(start);
+                    int column = start - lines.start(line);
                     data.add((long) (line - previousLine));
                     data.add((long) (line == previousLine ? column - previousStart : column));
                     data.add((long) (end - start));

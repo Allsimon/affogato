@@ -32,8 +32,8 @@ final class Lines {
         return Math.min(offset, lineEnd);
     }
 
-    int column(int offset) {
-        return offset - starts[line(offset)];
+    int start(int line) {
+        return starts[line];
     }
 
     int line(int offset) {
