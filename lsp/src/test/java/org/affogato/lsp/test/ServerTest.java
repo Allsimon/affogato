@@ -469,6 +469,33 @@ class ServerTest {
     }
 
     @Test
+    void hintsTheVersionsOfPackagesOfALetBoundNixpkgs() {
+        server = new Server(new Nixpkgs());
+        String hints = "{\"textDocument\":{\"uri\":\"" + URI + "\"},\"range\":" + Json.write(range(0, 0, 1, 0)) + "}";
+        for (String pkgs : List.of(
+                "nixpkgs.legacyPackages.x86_64-linux",
+                "inputs.nixpkgs.legacyPackages.${system}",
+                "import nixpkgs { inherit system; }",
+                "(import <nixpkgs> { })")) {
+            String text = "let pkgs = " + pkgs + "; in pkgs.hello\n";
+            open(text);
+            assertThat(result("textDocument/inlayHint", hints))
+                    .as(pkgs)
+                    .isEqualTo(List.of(Map.of(
+                            "position",
+                            Map.of("line", 0L, "character", (long) text.length() - 1),
+                            "label",
+                            "2.12",
+                            "paddingLeft",
+                            true)));
+        }
+        for (String pkgs : List.of("nixpkgs.packages.x86_64-linux", "callPackage ./. { }", "{ hello = 1; }")) {
+            open("let pkgs = " + pkgs + "; in pkgs.hello\n");
+            assertThat(list(result("textDocument/inlayHint", hints))).as(pkgs).isEmpty();
+        }
+    }
+
+    @Test
     void describesTheNamesThatAWithOfNixpkgsBrings() {
         server = new Server(new Nixpkgs());
         open("{ pkgs, lib }: with pkgs; [ hello (with lib; inc) map none (x: x) ]\n");
