@@ -11,7 +11,7 @@ public final class SyntaxTree {
         public final NodeKind kind;
         public final Kind token;
         public final boolean error;
-        final List<Node> children = new ArrayList<>();
+        List<Node> children = List.of();
         Node parent;
         int start;
         int end;
@@ -35,7 +35,7 @@ public final class SyntaxTree {
         }
 
         public List<Node> children() {
-            return List.copyOf(children);
+            return children;
         }
 
         @Override
@@ -153,6 +153,8 @@ public final class SyntaxTree {
             boolean error;
             boolean dropped;
             boolean done;
+            boolean opened;
+            Start forwardParent;
         }
 
         private record Finish() implements Event {}
@@ -212,7 +214,9 @@ public final class SyntaxTree {
             @Override
             public Marker precede() {
                 Start before = new Start();
-                events.add(events.indexOf(start), before);
+                events.add(before);
+                before.forwardParent = start.forwardParent;
+                start.forwardParent = before;
                 return new Mark(before);
             }
 
@@ -242,15 +246,25 @@ public final class SyntaxTree {
             root.end = length;
             Node current = root;
             int at = 0;
+            List<Start> chain = new ArrayList<>();
             for (Event e : events) {
                 switch (e) {
-                    case Start s when s.dropped || !s.done -> {}
+                    case Start s when s.opened -> {}
                     case Start s -> {
-                        Node node = new Node(s.kind, null, s.error);
-                        node.parent = current;
-                        node.start = at;
-                        current.children.add(node);
-                        current = node;
+                        chain.clear();
+                        for (Start c = s; c != null; c = c.forwardParent) {
+                            c.opened = true;
+                            chain.add(c);
+                        }
+                        for (int i = chain.size() - 1; i >= 0; i--) {
+                            Start c = chain.get(i);
+                            if (c.dropped || !c.done) continue;
+                            Node node = new Node(c.kind, null, c.error);
+                            node.parent = current;
+                            node.start = at;
+                            add(current, node);
+                            current = node;
+                        }
                     }
                     case Finish f -> {
                         current.end = Math.max(current.start, at);
@@ -258,6 +272,7 @@ public final class SyntaxTree {
                             current.start = current.children.getFirst().start;
                             current.end = current.children.getLast().end;
                         }
+                        current.children = List.copyOf(current.children);
                         current = current.parent;
                     }
                     case Leaf l -> {
@@ -266,11 +281,17 @@ public final class SyntaxTree {
                         leaf.start = l.lexeme().start();
                         leaf.end = l.lexeme().end();
                         at = leaf.end;
-                        current.children.add(leaf);
+                        add(current, leaf);
                     }
                 }
             }
+            root.children = List.copyOf(root.children);
             return root;
+        }
+
+        private static void add(Node parent, Node child) {
+            if (parent.children.isEmpty()) parent.children = new ArrayList<>();
+            parent.children.add(child);
         }
     }
 }
