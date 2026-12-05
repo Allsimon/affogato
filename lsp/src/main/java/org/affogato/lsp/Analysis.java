@@ -957,8 +957,7 @@ public final class Analysis {
         List<List<String>> pending = new ArrayList<>();
         List<Integer> counts = new ArrayList<>();
         List<List<String>> paths = new ArrayList<>();
-        collect(tree.root(), node -> {
-            if (node.end() < start || node.start() > end) return;
+        collect(tree.root(), start, end, node -> {
             if (node.kind == NodeKind.SELECT) {
                 List<List<String>> candidates = selectionCandidates(evaluator, module, tree, node, pending).stream()
                         .filter(path -> !path.isEmpty() && !path.getFirst().equals("lib"))
@@ -1174,6 +1173,13 @@ public final class Analysis {
     static void collect(Node node, Consumer<Node> visit) {
         visit.accept(node);
         for (Node child : node.children()) collect(child, visit);
+    }
+
+    /** As {@link #collect(Node, Consumer)}, over the nodes that touch the range from {@code start} to {@code end}. */
+    private static void collect(Node node, int start, int end, Consumer<Node> visit) {
+        if (node.end() < start || node.start() > end) return;
+        visit.accept(node);
+        for (Node child : node.children()) collect(child, start, end, visit);
     }
 
     private static Node nameToken(Node node) {
