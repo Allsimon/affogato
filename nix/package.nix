@@ -14,30 +14,44 @@
   makeWrapper,
   unzip,
   nix,
+  nix-gitignore,
 }:
 let
   jdk = jdk25_headless;
+
+  # A flake only sees tracked files, devenv the whole working tree.
+  # nix-gitignore.gitignoreSource returns a string, which lib.fileset rejects.
+  gitignored = lib.fileset.fromSource (
+    lib.cleanSourceWith {
+      src = ../.;
+      filter = nix-gitignore.gitignoreFilterPure (_: _: true) (nix-gitignore.withGitignoreFile [ ]
+        ../.
+      ) ../.;
+    }
+  );
 
   sources =
     paths:
     lib.fileset.toSource {
       root = ../.;
-      fileset = lib.fileset.unions (
-        [
-          ../build/jenesis
-          ../build.jenesis
-          ../jenesis.properties
-          ../cli/src/main
-          ../evaluator/src/main
-          ../format/src/main
-          ../language/src/main
-          ../lint/src/main
-          ../lsp/src/main
-          ../parser/src/main
-          ../store/src/main
-          ../update/src/main
-        ]
-        ++ paths
+      fileset = lib.fileset.intersection gitignored (
+        lib.fileset.unions (
+          [
+            ../build/jenesis
+            ../build.jenesis
+            ../jenesis.properties
+            ../cli/src/main
+            ../evaluator/src/main
+            ../format/src/main
+            ../language/src/main
+            ../lint/src/main
+            ../lsp/src/main
+            ../parser/src/main
+            ../store/src/main
+            ../update/src/main
+          ]
+          ++ paths
+        )
       );
     };
   testPaths = [
@@ -65,6 +79,9 @@ let
 
   tests = stdenv.mkDerivation {
     name = "affogato-tests";
+
+    __structuredAttrs = true;
+    strictDeps = true;
     src = testSrc;
     nativeBuildInputs = [ jdk ];
     buildPhase = ''
@@ -89,6 +106,9 @@ let
   # Checks that the files tools/generator derives from the code and test data are up to date.
   generated = stdenv.mkDerivation {
     name = "affogato-generated";
+
+    __structuredAttrs = true;
+    strictDeps = true;
     src = sources [
       ../tools/generator/src/main
       ../language/src/test/java/lang
@@ -114,11 +134,20 @@ let
         -Djenesis.documentation.asciidoctor=false -Djenesis.execute.module=tools/generator/src/main/java build/jenesis/Execute.java --check
       runHook postBuild
     '';
-    installPhase = "touch $out";
+    installPhase = ''
+      runHook preInstall
+
+      touch $out
+
+      runHook postInstall
+    '';
   };
 
   docs = stdenv.mkDerivation {
     name = "affogato-docs";
+
+    __structuredAttrs = true;
+    strictDeps = true;
     src = sources docPaths;
     nativeBuildInputs = [ jdk ];
     buildPhase = ''
@@ -138,6 +167,9 @@ let
   # The formatter, linter, language server analysis and evaluator as a Maven repository, for the IntelliJ plugin (Allsimon/devenv-intellij) to build against.
   mavenRepo = stdenv.mkDerivation {
     name = "affogato-maven-repo";
+
+    __structuredAttrs = true;
+    strictDeps = true;
     src = lib.fileset.toSource {
       root = ../.;
       fileset = lib.fileset.unions [
@@ -198,6 +230,9 @@ let
       meta,
     }:
     stdenv.mkDerivation {
+      __structuredAttrs = true;
+      strictDeps = true;
+
       inherit pname src meta;
       version = "0.1.0";
 
@@ -236,6 +271,9 @@ let
       meta,
     }:
     stdenv.mkDerivation {
+      __structuredAttrs = true;
+      strictDeps = true;
+
       inherit pname src;
       version = "0.1.0";
 
@@ -278,6 +316,9 @@ let
   playgroundServer = stdenv.mkDerivation {
     pname = "affogato-playground-server";
     version = "0.1.0";
+
+    __structuredAttrs = true;
+    strictDeps = true;
     src = sources [
       ../web/src/main
       ../plugins
@@ -306,6 +347,8 @@ let
   playground = buildNpmPackage {
     pname = "affogato-playground";
     version = "0.1.0";
+
+    __structuredAttrs = true;
     src = lib.fileset.toSource {
       root = ../web/playground;
       fileset = lib.fileset.unions [
@@ -323,7 +366,7 @@ let
       package = lib.importJSON ../web/playground/package.json;
       packageLock = lib.importJSON ../web/playground/package-lock.json;
     };
-    npmConfigHook = importNpmLock.npmConfigHook;
+    inherit (importNpmLock) npmConfigHook;
     nativeBuildInputs = [ esbuild ];
     dontNpmBuild = true;
     buildPhase = ''

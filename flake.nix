@@ -40,7 +40,9 @@
         playground-tests = self.packages.${pkgs.stdenv.hostPlatform.system}.affogato.playgroundTests;
         lint-builders = pkgs.callPackage ./nix/lint-builders.nix { };
         nixpkgs-formatted = pkgs.runCommand "nixpkgs-formatted" { } ''
-          ${self.packages.${pkgs.stdenv.hostPlatform.system}.affogato-native}/bin/affogato format --check ${nixpkgs}
+          ${
+            self.packages.${pkgs.stdenv.hostPlatform.system}.affogato-native
+          }/bin/affogato format --check ${nixpkgs}
           touch $out
         '';
         vendir-nix =
@@ -90,7 +92,5 @@
           };
         }
       );
-
-      formatter = forAllSystems (pkgs: pkgs.nixfmt-rfc-style);
     };
 }
