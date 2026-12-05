@@ -100,7 +100,7 @@ public final class Server {
         synchronized Syntax.Node syntax() {
             if (syntax == null && syntaxError == null) {
                 try {
-                    syntax = Parser.parseSyntax(text);
+                    syntax = Parser.parseSyntax(tree());
                 } catch (ParseException e) {
                     syntaxError = e;
                 }
