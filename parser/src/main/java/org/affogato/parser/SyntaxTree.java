@@ -48,11 +48,13 @@ public final class SyntaxTree {
     private final String src;
     private final Node root;
     private final List<Lexeme> comments;
+    private final boolean errors;
 
-    private SyntaxTree(String src, Node root, List<Lexeme> comments) {
+    private SyntaxTree(String src, Node root, List<Lexeme> comments, boolean errors) {
         this.src = src;
         this.root = root;
         this.comments = comments;
+        this.errors = errors;
     }
 
     public static SyntaxTree parse(String src) {
@@ -65,7 +67,8 @@ public final class SyntaxTree {
         TreeParser.parse(builder);
         List<Lexeme> comments = new ArrayList<>();
         for (Lexeme l : lexemes) if (l.kind() == Kind.COMMENT) comments.add(l);
-        return new SyntaxTree(src, builder.finish(), comments);
+        Node root = builder.finish();
+        return new SyntaxTree(src, root, comments, builder.errors);
     }
 
     private String commentBefore(Node node) {
@@ -82,6 +85,11 @@ public final class SyntaxTree {
 
     public Node root() {
         return root;
+    }
+
+    /** Whether {@link TreeParser} reported an error. */
+    public boolean hasErrors() {
+        return errors;
     }
 
     /** The text the tree was parsed from, comments and blanks around the root included. */
@@ -165,6 +173,7 @@ public final class SyntaxTree {
         private final List<Event> events = new ArrayList<>();
         private final int length;
         private int index;
+        boolean errors;
 
         Builder(String src, List<Lexeme> lexemes) {
             this.length = src.length();
@@ -197,6 +206,7 @@ public final class SyntaxTree {
 
         @Override
         public void error(String message) {
+            errors = true;
             Start start = new Start();
             start.error = true;
             start.done = true;
@@ -229,6 +239,7 @@ public final class SyntaxTree {
 
             @Override
             public void error(String message) {
+                errors = true;
                 start.error = true;
                 start.done = true;
                 events.add(new Finish());

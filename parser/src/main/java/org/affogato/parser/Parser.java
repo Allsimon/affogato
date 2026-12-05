@@ -34,6 +34,18 @@ public final class Parser {
         return e;
     }
 
+    /** As {@link #parseSyntax(String)} on the source of {@code tree}, read off {@code tree} where it can be. */
+    public static Node parseSyntax(SyntaxTree tree) {
+        if (tree.hasErrors()) {
+            ParseException e = TreeSyntax.error(tree);
+            if (e != null) throw e;
+        } else {
+            Node node = TreeSyntax.of(tree);
+            if (node != null) return node;
+        }
+        return parseSyntax(tree.source());
+    }
+
     private Token advance() {
         prev = cur;
         cur = lexer.next();
