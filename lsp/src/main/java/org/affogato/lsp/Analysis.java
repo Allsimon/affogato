@@ -214,10 +214,7 @@ public final class Analysis {
         if (evaluator != null && selection != null) {
             String root = selection.getFirst();
             Node definition = local.get(root);
-            if ((root.equals("pkgs") || root.equals("lib"))
-                    && (definition == null
-                            || definition.kind == NodeKind.FORMAL
-                            || definition.kind == NodeKind.PARAM)) {
+            if ((root.equals("pkgs") || root.equals("lib")) && isNixpkgs(tree, root, definition)) {
                 List<String> path = new ArrayList<>(selection.subList(1, selection.size() - 1));
                 if (root.equals("lib")) path.addFirst("lib");
                 return attributes(evaluator.names(path), path, selection.getLast());
@@ -886,9 +883,7 @@ public final class Analysis {
         if (expr.kind == NodeKind.VAR) {
             String root = tree.text(expr);
             if (!root.equals("pkgs") && !root.equals("lib")) return null;
-            Node definition = Scopes.resolve(tree.view(), root, expr);
-            if (definition != null && definition.kind != NodeKind.FORMAL && definition.kind != NodeKind.PARAM)
-                return null;
+            if (!isNixpkgs(tree, root, Scopes.resolve(tree.view(), root, expr))) return null;
             return root.equals("lib") ? new ArrayList<>(List.of("lib")) : new ArrayList<>();
         }
         if (expr.kind != NodeKind.SELECT) return null;
@@ -905,6 +900,41 @@ public final class Analysis {
             path.add(text);
         }
         return path;
+    }
+
+    /**
+     * Whether the {@code definition} of {@code pkgs} or {@code lib} stands for nixpkgs: none, a parameter, or for
+     * {@code pkgs} a binding to {@code x.legacyPackages.system} or {@code import x ...}.
+     */
+    private static boolean isNixpkgs(SyntaxTree tree, String root, Node definition) {
+        if (definition == null || definition.kind == NodeKind.FORMAL || definition.kind == NodeKind.PARAM) return true;
+        if (!root.equals("pkgs") || definition.kind != NodeKind.ATTR_NAME) return false;
+        Node attrPath = definition.parent();
+        Node binding = attrPath == null ? null : attrPath.parent();
+        if (binding == null
+                || binding.kind != NodeKind.BINDING
+                || parts(attrPath).size() != 1) return false;
+        Node value = unparen(parts(binding).getLast());
+        if (value.kind == NodeKind.SELECT) {
+            List<Node> names = parts(attrPath(value));
+            return names.size() >= 2
+                    && names.get(names.size() - 2).kind == NodeKind.ATTR_NAME
+                    && tree.text(names.get(names.size() - 2)).equals("legacyPackages");
+        }
+        if (value.kind != NodeKind.APPLY) return false;
+        while (value.kind == NodeKind.APPLY) value = unparen(parts(value).getFirst());
+        return value.kind == NodeKind.VAR
+                && tree.text(value).equals("import")
+                && Scopes.resolve(tree.view(), "import", value) == null;
+    }
+
+    private static List<Node> parts(Node node) {
+        return node.children().stream().filter(c -> c.token == null).toList();
+    }
+
+    private static Node unparen(Node node) {
+        while (node.kind == NodeKind.PAREN) node = parts(node).getFirst();
+        return node;
     }
 
     // Inlay hints
